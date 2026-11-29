@@ -73,7 +73,10 @@ jobs:
       - name: Install Tauri Linux dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf squashfs-tools desktop-file-utils libfuse2
+
+      - name: Install Tauri CLI
+        run: cargo install tauri-cli --version "^2" --locked
 
       - name: Install frontend dependencies and build bundle
         working-directory: ethernet/client
@@ -84,21 +87,21 @@ jobs:
           npm ci
           npm run app:build
 
-      - name: Build Linux AppImage & Deb
-        working-directory: ethernet/telegram-tauri/src-tauri
-        run: |
-          npx --prefix ../../client tauri build --bundles appimage,deb
-
-      - name: Collect Linux artifacts
+      - name: Build Linux AppImage, deb & tar.gz
         shell: bash
         run: |
-          mkdir -p linux-out
-          find ethernet/telegram-tauri/src-tauri/target/release/bundle -type f \( -name "*.AppImage" -o -name "*.deb" \) -exec cp {} linux-out/ \;
+          VER="${GITHUB_REF_NAME#v}"
+          VER="${VER:-3.0.0}"
+          chmod +x ethernet/ethernet-linux/build-linux.sh
+          ethernet/ethernet-linux/build-linux.sh "$VER" "$PWD/linux-out"
 
       - uses: actions/upload-artifact@v4
         with:
           name: release-linux
-          path: linux-out/*
+          path: |
+            linux-out/*.AppImage
+            linux-out/*.deb
+            linux-out/*.tar.gz
 
   publish-release:
     needs: [build-windows, build-linux]

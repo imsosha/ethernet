@@ -1,0 +1,48 @@
+[package]
+name = "ethernet"
+version = "1.0.0"
+description = "Ethernet Telegram Desktop"
+authors = ["imsosha"]
+edition = "2021"
+
+[lib]
+name = "ethernet_lib"
+crate-type = ["rlib"]
+
+[[bin]]
+name = "ethernet"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-notification = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+window-vibrancy = "0.5"
+http = "1"
+mime_guess = "2"
+open = "5"
+rfd = "0.15"
+base64 = "0.22"
+aes = "0.8"
+ctr = "0.9"
+sha2 = "0.10"
+hmac = "0.12"
+hex = "0.4"
+rand = "0.8"
+x25519-dalek = "2"
+native-tls = "0.2"
+tokio-native-tls = "0.3"
+tokio-tungstenite = { version = "0.24", features = ["native-tls"] }
+futures-util = "0.3"
+
+[profile.release]
+opt-level = 2
+lto = "thin"
+codegen-units = 4
+panic = "unwind"
+strip = true

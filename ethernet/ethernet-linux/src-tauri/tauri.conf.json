@@ -1,0 +1,43 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "ethernet",
+  "version": "3.0.0",
+  "identifier": "org.ethernet.desktop",
+  "build": {
+    "frontendDist": "../../client/dist"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "category": "SocialNetworking",
+    "shortDescription": "Ethernet Telegram Desktop",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/icon.png",
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "../../client/dist": "client/dist",
+      "../../client/electron/loader.js": "client/electron/loader.js",
+      "../../client/electron/notifications.html": "client/electron/notifications.html",
+      "../../client/electron/notifications.js": "client/electron/notifications.js",
+      "../../client/electron/tray-menu.html": "client/electron/tray-menu.html",
+      "../../client/electron/tray-menu.js": "client/electron/tray-menu.js",
+      "../../themes/eth.css": "themes/eth.css",
+      "../../themes/telegram-desktop.css": "themes/telegram-desktop.css",
+      "../../ethernet-settings.json": "ethernet-settings.json"
+    },
+    "linux": {
+      "appimage": {
+        "bundleMediaFramework": false
+      }
+    }
+  }
+}

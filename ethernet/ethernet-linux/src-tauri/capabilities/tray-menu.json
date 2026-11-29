@@ -1,0 +1,23 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "tray-menu",
+  "description": "Minimal capability exclusively for custom tray popup menu window",
+  "local": true,
+  "remote": {
+    "urls": [
+      "app://localhost/*",
+      "http://app.localhost/*",
+      "https://app.localhost/*"
+    ]
+  },
+  "windows": [
+    "tray-menu"
+  ],
+  "webviews": [
+    "tray-menu"
+  ],
+  "permissions": [
+    "core:event:default",
+    "allow-ethernet-tray-menu-window"
+  ]
+}
