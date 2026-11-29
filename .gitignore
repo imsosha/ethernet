@@ -2,10 +2,16 @@
 node_modules/
 .npm/
 
-# Build and distribution outputs
+# Rust / Tauri build artifacts
+target/
+**/src-tauri/target/
+**/src-tauri/gen/
+
+# Frontend build outputs
 dist/
 dist-electron/
 release/
+release-out/
 win-unpacked/
 linux-unpacked/
 *.exe
@@ -16,6 +22,10 @@ linux-unpacked/
 *.zip
 *.7z
 *.asar
+
+# Local AI models
+translations/
+transcriptions/
 
 # Local environment and caches
 .cache/
@@ -30,9 +40,15 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
-# User custom wallpapers & temporary media
+# User custom wallpapers & plugins
 wallpapers/*
 !wallpapers/.gitkeep
+plugins/*
+!plugins/.gitkeep
+ethernet/wallpapers/*
+!ethernet/wallpapers/.gitkeep
+ethernet/plugins/*
+!ethernet/plugins/.gitkeep
 
 # IDE and Editor files
 .idea/

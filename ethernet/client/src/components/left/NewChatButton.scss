@@ -1,0 +1,65 @@
+.NewChatButton {
+  position: absolute;
+  z-index: var(--z-chat-float-button);
+  right: 1rem;
+  bottom: 1rem;
+  transform: translateY(5rem);
+
+  transition: transform var(--layer-transition);
+
+  &[dir="rtl"] {
+    right: auto;
+    left: 1rem;
+  }
+
+  body.no-page-transitions & {
+    transform: none !important;
+    opacity: 0;
+    transition: opacity 0.15s;
+
+    &.revealed {
+      opacity: 1;
+    }
+  }
+
+  &.revealed {
+    transform: translateY(0);
+  }
+
+  > .Button {
+    .icon-new-chat-filled,
+    .icon-close {
+      position: absolute;
+    }
+
+    &:not(.active) {
+      .icon-new-chat-filled {
+        opacity: 1;
+        transform: scale(1);
+        animation: grow-icon 0.4s ease-out;
+      }
+
+      .icon-close {
+        opacity: 0;
+        transform: scale(0.5);
+        pointer-events: none;
+        animation: hide-icon 0.4s forwards ease-out;
+      }
+    }
+
+    &.active {
+      .icon-close {
+        opacity: 1;
+        transform: scale(1);
+        animation: grow-icon 0.4s ease-out;
+      }
+
+      .icon-new-chat-filled {
+        opacity: 0;
+        transform: scale(0.5);
+        pointer-events: none;
+        animation: hide-icon 0.4s forwards ease-out;
+      }
+    }
+  }
+}

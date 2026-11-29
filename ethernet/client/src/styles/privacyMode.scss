@@ -1,0 +1,417 @@
+/* Privacy Mode: Blur & Ransom Type (smooth native-font carousel of e, t, h, 4, !, #, n, $) */
+
+html[data-privacy-enabled="true"] {
+  .Chat .Avatar,
+  .Chat .fullName,
+  .Chat .last-message,
+  .MiddleHeader .Avatar,
+  .MiddleHeader .ChatInfo .fullName,
+  .MiddleHeader .ChatInfo .status,
+  .Message > .Avatar,
+  .Message .message-title-name,
+  .Message .sender-title,
+  .Message .media-inner,
+  .Message .Album,
+  .Message .StickerView,
+  .Message .Voice,
+  .Message .VideoPlayer,
+  .Message .RoundVideo,
+  #RightColumn .Avatar,
+  #RightColumn .fullName,
+  [data-privacy-target],
+  a.text-entity-link.username-link,
+  a[data-entity-type="MessageEntityMention"],
+  [data-entity-type="MessageEntityPhone"] {
+    transition: filter 0.2s ease, opacity 0.2s ease, color 0.18s ease;
+  }
+
+  // --- BLUR MODE ---
+  &[data-privacy-mode="blur"] {
+    &[data-privacy-avatars="true"] {
+      .Chat .Avatar,
+      .MiddleHeader .Avatar,
+      .Message > .Avatar,
+      #RightColumn .Avatar,
+      .ProfileInfo .Avatar {
+        filter: blur(8px) !important;
+      }
+    }
+
+    &[data-privacy-names="true"] {
+      .Chat .fullName,
+      .MiddleHeader .ChatInfo .fullName,
+      .MiddleHeader .ChatInfo .status,
+      .Message .message-title-name,
+      .Message .sender-title,
+      #RightColumn .fullName,
+      .ProfileInfo .fullName,
+      .ProfileInfo .title,
+      .ProfileInfo .status {
+        filter: blur(6px) !important;
+      }
+    }
+
+    &[data-privacy-previews="true"] {
+      .Chat .last-message,
+      .Chat .LastMessageMeta {
+        filter: blur(6px) !important;
+      }
+    }
+
+    &[data-privacy-media="true"] {
+      .Message .media-inner,
+      .Message .Album,
+      .Message .StickerView,
+      .Message .Voice,
+      .Message .VideoPlayer,
+      .Message .RoundVideo {
+        filter: blur(13px) !important;
+      }
+    }
+
+    &[data-privacy-phones="true"],
+    &[data-privacy-usernames="true"],
+    &[data-privacy-bio="true"] {
+      .ChatExtra .ListItem-button,
+      .ChatExtra .multiline-item,
+      .ChatExtra .title {
+        overflow: visible !important;
+      }
+    }
+
+    &[data-privacy-phones="true"] {
+      [data-privacy-target="phone"],
+      [data-entity-type="MessageEntityPhone"],
+      a[href^="tel:"] {
+        overflow: visible !important;
+        filter: blur(5.5px) !important;
+      }
+    }
+
+    &[data-privacy-usernames="true"] {
+      [data-privacy-target="username"],
+      a.text-entity-link.username-link,
+      a[data-entity-type="MessageEntityMention"] {
+        overflow: visible !important;
+        filter: blur(5.5px) !important;
+      }
+    }
+
+    &[data-privacy-channels="true"] {
+      [data-privacy-target="linkedChannel"] {
+        filter: blur(7px) !important;
+      }
+    }
+
+    &[data-privacy-bio="true"] {
+      [data-privacy-target="bio"] {
+        overflow: visible !important;
+        filter: blur(5.5px) !important;
+      }
+    }
+  }
+
+  // --- RANSOM TYPE CAROUSEL MODE (native font, smooth transition, no nested overlap) ---
+  &[data-privacy-mode="ransom"] {
+    [data-privacy-scramble] {
+      position: relative !important;
+      color: transparent !important;
+      text-shadow: none !important;
+
+      * {
+        color: transparent !important;
+        text-shadow: none !important;
+      }
+
+      img,
+      svg,
+      .emoji,
+      .custom-emoji {
+        opacity: 0 !important;
+        transition: opacity 0.2s ease;
+      }
+
+      &::before {
+        transition: opacity 0.25s ease;
+      }
+    }
+
+    [data-privacy-scramble] [data-privacy-scramble]::before,
+    [data-privacy-target="bio"] *::before {
+      content: none !important;
+      display: none !important;
+    }
+
+    &[data-privacy-names="true"] {
+      .Chat .fullName,
+      .MiddleHeader .ChatInfo .fullName,
+      .MiddleHeader .ChatInfo .status,
+      .Message .message-title-name,
+      .Message .sender-title,
+      #RightColumn .fullName,
+      .ProfileInfo .fullName,
+      .ProfileInfo .title,
+      .ProfileInfo .status {
+        &::before {
+          content: attr(data-privacy-scramble);
+          position: absolute;
+          inset: 0;
+          display: flex;
+          align-items: center;
+          color: var(--color-text);
+          font-family: inherit;
+          font-weight: inherit;
+          font-size: inherit;
+          letter-spacing: 0.02em;
+          white-space: nowrap;
+          overflow: hidden;
+          pointer-events: none;
+        }
+      }
+    }
+
+    &[data-privacy-previews="true"] {
+      .Chat .last-message,
+      .Chat .LastMessageMeta {
+        &::before {
+          content: attr(data-privacy-scramble);
+          position: absolute;
+          inset: 0;
+          display: flex;
+          align-items: center;
+          color: var(--color-text-secondary);
+          font-family: inherit;
+          font-weight: inherit;
+          font-size: inherit;
+          letter-spacing: 0.02em;
+          white-space: nowrap;
+          overflow: hidden;
+          pointer-events: none;
+        }
+      }
+    }
+
+    &[data-privacy-phones="true"] {
+      [data-privacy-target="phone"],
+      [data-entity-type="MessageEntityPhone"],
+      a[href^="tel:"] {
+        &::before {
+          content: attr(data-privacy-scramble);
+          position: absolute;
+          inset: 0;
+          display: flex;
+          align-items: center;
+          color: var(--color-text);
+          font-family: inherit;
+          font-weight: inherit;
+          font-size: inherit;
+          letter-spacing: 0.02em;
+          white-space: nowrap;
+          overflow: hidden;
+          pointer-events: none;
+        }
+      }
+    }
+
+    &[data-privacy-usernames="true"] {
+      [data-privacy-target="username"],
+      a.text-entity-link.username-link,
+      a[data-entity-type="MessageEntityMention"] {
+        &::before {
+          content: attr(data-privacy-scramble);
+          position: absolute;
+          inset: 0;
+          display: flex;
+          align-items: center;
+          color: var(--color-links, var(--color-primary));
+          font-family: inherit;
+          font-weight: inherit;
+          font-size: inherit;
+          letter-spacing: 0.02em;
+          white-space: nowrap;
+          overflow: hidden;
+          pointer-events: none;
+        }
+      }
+
+      a.text-entity-link.username-link,
+      a[data-entity-type="MessageEntityMention"] {
+        display: inline-block !important;
+        vertical-align: bottom;
+      }
+    }
+
+    &[data-privacy-channels="true"] {
+      [data-privacy-target="linkedChannel"] .fullName,
+      [data-privacy-target="linkedChannel"] .last-message,
+      [data-privacy-target="linkedChannel"] [class*="personalChannelSubscribers"] {
+        &::before {
+          content: attr(data-privacy-scramble);
+          position: absolute;
+          inset: 0;
+          display: flex;
+          align-items: center;
+          color: var(--color-text);
+          font-family: inherit;
+          font-weight: inherit;
+          font-size: inherit;
+          letter-spacing: 0.02em;
+          white-space: nowrap;
+          overflow: hidden;
+          pointer-events: none;
+        }
+      }
+
+      [data-privacy-target="linkedChannel"] .Avatar {
+        position: relative;
+        filter: brightness(0.24) contrast(1.5) blur(8px) !important;
+
+        &::after {
+          content: attr(data-privacy-scramble);
+          position: absolute;
+          inset: 0;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          color: #ffffff;
+          font-family: inherit;
+          font-size: 0.75rem;
+          font-weight: 600;
+          letter-spacing: 0.03em;
+          pointer-events: none;
+          transition: opacity 0.25s ease;
+        }
+      }
+    }
+
+    &[data-privacy-bio="true"] {
+      [data-privacy-target="bio"] {
+        display: block !important;
+        overflow: hidden;
+
+        &::before {
+          content: attr(data-privacy-scramble);
+          position: absolute;
+          inset: 0;
+          display: block;
+          color: var(--color-text);
+          font-family: inherit;
+          font-weight: inherit;
+          font-size: inherit;
+          line-height: inherit;
+          letter-spacing: 0.02em;
+          white-space: normal;
+          word-break: break-word;
+          overflow: hidden;
+          pointer-events: none;
+        }
+      }
+    }
+
+    &[data-privacy-avatars="true"] {
+      .Chat .Avatar,
+      .MiddleHeader .Avatar,
+      .Message > .Avatar,
+      #RightColumn .Avatar,
+      .ProfileInfo .Avatar {
+        position: relative;
+        filter: brightness(0.22) contrast(1.6) blur(8px) !important;
+
+        &::after {
+          content: attr(data-privacy-scramble);
+          position: absolute;
+          inset: 0;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          color: #ffffff;
+          font-family: inherit;
+          font-size: 0.75rem;
+          font-weight: 600;
+          letter-spacing: 0.03em;
+          pointer-events: none;
+          transition: opacity 0.25s ease;
+        }
+      }
+    }
+
+    &[data-privacy-media="true"] {
+      .Message .media-inner,
+      .Message .Album,
+      .Message .StickerView,
+      .Message .Voice,
+      .Message .VideoPlayer,
+      .Message .RoundVideo {
+        position: relative;
+        filter: contrast(1.4) brightness(0.24) blur(10px) !important;
+
+        &::after {
+          content: attr(data-privacy-scramble);
+          position: absolute;
+          inset: 0;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          color: #ffffff;
+          font-family: inherit;
+          font-size: 0.95rem;
+          font-weight: 600;
+          letter-spacing: 0.08em;
+          pointer-events: none;
+          border-radius: inherit;
+          transition: opacity 0.25s ease;
+        }
+      }
+    }
+  }
+
+  // --- REVEAL ON HOVER ---
+  &[data-privacy-reveal="true"] {
+    .Chat:hover .Avatar,
+    .Chat:hover .fullName,
+    .Chat:hover .last-message,
+    .Chat:hover .LastMessageMeta,
+    .MiddleHeader .ChatInfo:hover .Avatar,
+    .MiddleHeader .ChatInfo:hover .fullName,
+    .MiddleHeader .ChatInfo:hover .status,
+    .Message:hover > .Avatar,
+    .Message:hover .message-title-name,
+    .Message:hover .sender-title,
+    .Message:hover .media-inner,
+    .Message:hover .Album,
+    .Message:hover .StickerView,
+    .Message:hover .Voice,
+    .Message:hover .VideoPlayer,
+    .Message:hover .RoundVideo,
+    #RightColumn .ProfileInfo:hover .Avatar,
+    #RightColumn .ProfileInfo:hover .fullName,
+    #RightColumn .ProfileInfo:hover .title,
+    #RightColumn .ProfileInfo:hover .status,
+    .ChatExtra .ListItem:hover [data-privacy-target],
+    [data-privacy-target="linkedChannel"]:hover,
+    [data-privacy-target="linkedChannel"]:hover *,
+    [data-privacy-target]:hover,
+    a.text-entity-link.username-link:hover,
+    a[data-entity-type="MessageEntityMention"]:hover,
+    [data-entity-type="MessageEntityPhone"]:hover {
+      filter: none !important;
+      color: inherit !important;
+
+      * {
+        color: inherit !important;
+      }
+
+      img,
+      svg,
+      .emoji,
+      .custom-emoji {
+        opacity: 1 !important;
+      }
+
+      &::before,
+      &::after {
+        opacity: 0 !important;
+      }
+    }
+  }
+}

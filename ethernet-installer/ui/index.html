@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ethernet</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="titlebar" id="titlebar">
+      <div class="titlebar-drag"></div>
+      <div class="titlebar-actions">
+        <button type="button" class="win-btn" id="btn-minimize" title="Свернуть" aria-label="Свернуть">
+          <svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true">
+            <rect y="4.5" width="10" height="1" fill="currentColor" />
+          </svg>
+        </button>
+        <button type="button" class="win-btn win-btn-close" id="btn-close" title="Закрыть" aria-label="Закрыть">
+          <svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true">
+            <path d="M1 1l8 8M9 1L1 9" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="content">
+      <section class="hero">
+        <svg class="goo-svg-defs" aria-hidden="true">
+          <defs>
+            <filter id="installer-goo-filter" x="-25%" y="-60%" width="150%" height="220%" color-interpolation-filters="sRGB">
+              <feGaussianBlur data-goo-blur="primary" in="SourceGraphic" stdDeviation="2.1" result="blur" />
+              <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 15 -6" result="gooRaw" />
+              <feGaussianBlur in="gooRaw" stdDeviation="0.55" result="gooSmooth" />
+              <feMerge>
+                <feMergeNode in="gooSmooth" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+        </svg>
+
+        <div class="logo-stage" id="logo-stage">
+          <span class="wordmark" id="wordmark"></span>
+        </div>
+        <div class="hero-version">v3.0</div>
+      </section>
+
+      <!-- SETUP VIEW -->
+      <section class="view active" id="view-setup">
+        <div class="island version-island">
+          <div class="card-head">
+            <span class="card-label">Версия и сборка</span>
+            <div class="head-right">
+              <span class="pill" id="channel-pill">Загрузка...</span>
+              <button type="button" class="icon-btn" id="btn-refresh" title="Обновить список релизов" aria-label="Обновить список релизов">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                  <polyline points="21 3 21 9 15 9" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="eth-dropdown" id="variant-dropdown">
+            <button
+              type="button"
+              class="eth-dropdown-trigger"
+              id="variant-trigger"
+              aria-haspopup="listbox"
+              aria-expanded="false"
+              disabled
+            >
+              <span class="dropdown-trigger-text">
+                <span class="dropdown-trigger-title" id="variant-trigger-title">Поиск релизов на GitHub...</span>
+                <span class="dropdown-trigger-meta" id="variant-trigger-meta"></span>
+              </span>
+              <svg class="select-chevron" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="5 7.5 10 12.5 15 7.5" />
+              </svg>
+            </button>
+            <div class="eth-dropdown-menu" id="variant-menu" role="listbox" hidden></div>
+          </div>
+
+          <div class="release-notes" id="release-notes" hidden></div>
+        </div>
+
+        <div class="island">
+          <div class="card-head">
+            <span class="card-label">Папка установки</span>
+            <span class="pill pill-neutral" id="install-mode-pill">Новая установка</span>
+          </div>
+
+          <div class="dir-row">
+            <input type="text" id="install-dir-input" class="eth-input" spellcheck="false" readonly />
+            <button type="button" class="btn-secondary" id="btn-browse">Обзор</button>
+          </div>
+
+          <div class="checks-row">
+            <label class="eth-switch-row">
+              <input type="checkbox" id="chk-start-menu" checked />
+              <span class="eth-switch-track"><span class="eth-switch-thumb"></span></span>
+              <span class="eth-switch-label">Ярлык в Пуск</span>
+            </label>
+            <label class="eth-switch-row">
+              <input type="checkbox" id="chk-desktop" />
+              <span class="eth-switch-track"><span class="eth-switch-thumb"></span></span>
+              <span class="eth-switch-label">На рабочий стол</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="error-banner" id="setup-error" hidden></div>
+
+        <div class="actions-row">
+          <button type="button" class="btn-primary" id="btn-install" disabled>
+            Установить Ethernet
+          </button>
+        </div>
+      </section>
+
+      <!-- PROGRESS VIEW -->
+      <section class="view" id="view-progress">
+        <div class="island progress-island">
+          <div class="progress-top">
+            <div>
+              <div class="progress-title" id="progress-title">Подготовка...</div>
+              <div class="progress-detail" id="progress-detail">Инициализация загрузчика</div>
+            </div>
+            <div class="progress-pct" id="progress-pct">0%</div>
+          </div>
+
+          <div class="progress-track">
+            <div class="progress-fill" id="progress-fill" style="width: 0%"></div>
+          </div>
+
+          <div class="progress-stats">
+            <span id="progress-bytes">0 МБ</span>
+            <span id="progress-speed"></span>
+          </div>
+
+          <div class="steps-list" id="steps-list">
+            <div class="step-item" data-stage="prepare">
+              <span class="step-dot"></span>
+              <span>Подготовка директории и остановка процессов</span>
+            </div>
+            <div class="step-item" data-stage="download">
+              <span class="step-dot"></span>
+              <span>Загрузка архива релиза с GitHub</span>
+            </div>
+            <div class="step-item" data-stage="verify">
+              <span class="step-dot"></span>
+              <span>Проверка целостности SHA-256</span>
+            </div>
+            <div class="step-item" data-stage="extract">
+              <span class="step-dot"></span>
+              <span>Распаковка и сохранение ваших тем, плагинов и обоев</span>
+            </div>
+            <div class="step-item" data-stage="shortcuts">
+              <span class="step-dot"></span>
+              <span>Создание ярлыков и завершение</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="error-banner" id="progress-error" hidden></div>
+
+        <div class="actions-row" id="progress-retry-row" hidden>
+          <button type="button" class="btn-secondary" id="btn-back-setup">Назад</button>
+          <button type="button" class="btn-primary" id="btn-retry">Повторить</button>
+        </div>
+      </section>
+
+      <!-- DONE VIEW -->
+      <section class="view" id="view-done">
+        <div class="island done-island">
+          <div class="done-badge">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="20 6 9 17 4 12" />
+            </svg>
+          </div>
+          <h2 class="done-title" id="done-title">Ethernet готов к работе</h2>
+          <p class="done-sub" id="done-sub">Установлен в выбранную папку. Ваши настройки сохранены.</p>
+        </div>
+
+        <div class="actions-row">
+          <button type="button" class="btn-secondary" id="btn-open-folder">Открыть папку</button>
+          <button type="button" class="btn-primary" id="btn-launch">Запустить Ethernet</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

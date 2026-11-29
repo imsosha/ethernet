@@ -1,0 +1,111 @@
+{
+  "disableAllNotifications": false,
+  "disableCloseToTray": false,
+  "enabledPlugins": [],
+  "mod": {
+    "animationCurve": "0.03, 0.97, 0.19, 0.99",
+    "animationDuration": 90,
+    "animationsDisabled": false,
+    "blurGlare": 40,
+    "blurRefraction": 60,
+    "blurStrength": 20,
+    "blurTargets": {
+      "bubbles": true,
+      "header": false,
+      "menus": false,
+      "sidebar": true
+    },
+    "chatWidth": "wide",
+    "colors": {
+      "--color-active": "#ff65a9",
+      "--color-active-darker": "color-mix(in srgb, #ff65a9 80%, black)",
+      "--color-background": "#181818",
+      "--color-background-compact-menu": "color-mix(in srgb, #1e1e1e 92%, transparent)",
+      "--color-background-compact-menu-hover": "var(--color-interactive-hover)",
+      "--color-background-own": "#212021",
+      "--color-background-secondary": "#1d1d1d",
+      "--color-background-secondary-accent": "#292c33",
+      "--color-background-selected": "#2a2e37",
+      "--color-background-sidebar": "#121212",
+      "--color-borders": "#2a2d34",
+      "--color-chat-active": "#262627",
+      "--color-chat-hover": "rgba(255, 255, 255, 0.08)",
+      "--color-default-shadow": "rgba(0, 0, 0, 0.45)",
+      "--color-dividers": "#24272e",
+      "--color-icon-buttons": "#ffffff",
+      "--color-interactive-active": "#ff65a9",
+      "--color-interactive-hover": "rgba(255, 255, 255, 0.08)",
+      "--color-item-hover": "rgba(255, 255, 255, 0.08)",
+      "--color-light-shadow": "rgba(0, 0, 0, 0.25)",
+      "--color-links": "#e2e2e2",
+      "--color-message-meta-own": "#cccccc",
+      "--color-primary": "#e65c98",
+      "--color-primary-opacity": "color-mix(in srgb, #ff65a9 15%, transparent)",
+      "--color-primary-opacity-hover": "color-mix(in srgb, #ff65a9 25%, transparent)",
+      "--color-primary-rgb": "255, 101, 169",
+      "--color-primary-shade": "color-mix(in srgb, #ff65a9 88%, black)",
+      "--color-primary-shade-darker": "color-mix(in srgb, #ff65a9 80%, black)",
+      "--color-primary-shade-rgb": "224, 89, 149",
+      "--color-primary-tint": "color-mix(in srgb, #ff65a9 12%, transparent)",
+      "--color-send-button": "#bcbcbc",
+      "--color-text": "#e7e7e7",
+      "--color-text-meta-colored": "#cccccc",
+      "--color-text-secondary": "#b8b8b8"
+    },
+    "disableSnapEffect": false,
+    "emojiSidebar": false,
+    "hideTitlebar": false,
+    "mediaMessageWidth": "standard",
+    "messageAlignOther": "left",
+    "messageAlignOwn": "left",
+    "profileOpenMode": "shift",
+    "radii": {
+      "avatars": 50,
+      "buttons": 12,
+      "foldersSidebar": 24,
+      "input": 24,
+      "messages": 16,
+      "topbar": 24,
+      "ui": 16
+    },
+    "uiScale": 100
+  },
+  "pluginPermissions": {},
+  "proxySettings": {
+    "activeProxyId": null,
+    "enabled": false,
+    "proxies": []
+  },
+  "safeMode": false,
+  "theme": "eth",
+  "themeMods": {},
+  "themeWallpapers": {
+    "eth": {
+      "cleared": true,
+      "file": null
+    },
+    "telegram-desktop": {
+      "file": "#0e1621",
+      "kind": "color",
+      "originalPath": "#0e1621",
+      "slug": "color"
+    }
+  },
+  "transcriberSettings": {
+    "enabled": true,
+    "idleUnloadMinutes": 2.5,
+    "language": "auto",
+    "model": "whisper-base"
+  },
+  "translatorSettings": {
+    "enabled": true,
+    "idleUnloadMinutes": 2.5,
+    "provider": "bergamot",
+    "sourceLanguage": "auto",
+    "targetLanguage": "",
+    "translateChats": true,
+    "translateMessages": true
+  },
+  "useNativeNotifications": false,
+  "wallpaper": null
+}

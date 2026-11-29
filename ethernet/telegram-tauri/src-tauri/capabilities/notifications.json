@@ -1,0 +1,23 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "notifications",
+  "description": "Minimal capability exclusively for floating notification overlay window",
+  "local": true,
+  "remote": {
+    "urls": [
+      "app://localhost/*",
+      "http://app.localhost/*",
+      "https://app.localhost/*"
+    ]
+  },
+  "windows": [
+    "notifications"
+  ],
+  "webviews": [
+    "notifications"
+  ],
+  "permissions": [
+    "core:event:default",
+    "allow-ethernet-notifications-window"
+  ]
+}

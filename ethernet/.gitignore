@@ -1,0 +1,56 @@
+# Dependencies
+node_modules/
+.npm/
+
+# Build and distribution outputs
+dist/
+dist-electron/
+release/
+release-out/
+target/
+win-unpacked/
+linux-unpacked/
+*.exe
+*.old.*.exe
+*.AppImage
+*.deb
+*.rpm
+*.tar.gz
+*.zip
+*.7z
+*.asar
+
+# Local AI models
+translations/
+transcriptions/
+
+# Local workspace helper clone
+ethernet-github/
+
+# Local environment and caches
+.cache/
+.eslintcache
+.stylelintcache
+.env
+.env.local
+.DS_Store
+Thumbs.db
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# User custom wallpapers & plugins
+wallpapers/*
+!wallpapers/.gitkeep
+plugins/*
+!plugins/.gitkeep
+
+# IDE and Editor files
+.idea/
+.vscode/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?

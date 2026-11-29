@@ -1,0 +1,29 @@
+.FloatingActionButton {
+  --transition: transform var(--layer-transition), background-color 0.2s, color 0.2s, opacity var(--layer-transition);
+
+  position: absolute;
+  z-index: 2;
+  right: 1rem;
+  bottom: 1rem;
+  transform: translateY(5rem);
+
+  transition: var(--transition);
+
+  &:active,
+  &.clicked {
+    transition: var(--transition) !important;
+  }
+
+  body.no-page-transitions & {
+    transition: none !important;
+  }
+
+  &.revealed {
+    transform: translateY(0);
+  }
+
+  &[dir="rtl"] {
+    right: auto;
+    left: 1rem;
+  }
+}

@@ -1,0 +1,125 @@
+name: Build & Release Ethernet
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g. 3.0.0)'
+        required: true
+        default: '3.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Determine version
+        id: ver
+        shell: pwsh
+        run: |
+          $raw = "${{ github.event.inputs.version || github.ref_name }}"
+          $clean = $raw.Trim().TrimStart('v', 'V')
+          echo "version=$clean" >> $env:GITHUB_OUTPUT
+
+      - name: Install frontend dependencies and build bundle
+        working-directory: ethernet/client
+        env:
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+        run: |
+          npm ci
+          npm run app:build
+
+      - name: Build Ethernet Installer (Windows x64)
+        working-directory: ethernet-installer/src-tauri
+        run: cargo build --release
+
+      - name: Build Ethernet Client and package Windows release
+        working-directory: ethernet
+        shell: pwsh
+        run: |
+          Copy-Item -Force ..\ethernet-installer\src-tauri\target\release\ethernet-installer.exe .\ethernet-installer.exe
+          .\scripts\build-release.ps1 -Version "${{ steps.ver.outputs.version }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: ethernet/release/*
+
+  build-linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Tauri Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+
+      - name: Install frontend dependencies and build bundle
+        working-directory: ethernet/client
+        env:
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+        run: |
+          npm ci
+          npm run app:build
+
+      - name: Build Linux AppImage & Deb
+        working-directory: ethernet/telegram-tauri/src-tauri
+        run: |
+          npx --prefix ../../client tauri build --bundles appimage,deb
+
+      - name: Collect Linux artifacts
+        shell: bash
+        run: |
+          mkdir -p linux-out
+          find ethernet/telegram-tauri/src-tauri/target/release/bundle -type f \( -name "*.AppImage" -o -name "*.deb" \) -exec cp {} linux-out/ \;
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: linux-out/*
+
+  publish-release:
+    needs: [build-windows, build-linux]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Merge checksums and publish GitHub Release
+        shell: bash
+        run: |
+          mkdir -p publish
+          cp artifacts/release-windows/* publish/
+          cp artifacts/release-linux/* publish/
+          cd publish
+          for f in *.AppImage *.deb; do
+            [ -f "$f" ] && sha256sum "$f" >> checksums.sha256
+          done
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: publish/*
+          generate_release_notes: true

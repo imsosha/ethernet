@@ -1,0 +1,15 @@
+[[permission]]
+identifier = "allow-installer-commands"
+description = "Enables custom Ethernet Installer commands"
+commands.allow = [
+  "get_installer_config",
+  "save_installer_config",
+  "pick_install_dir",
+  "fetch_releases",
+  "start_install",
+  "launch_ethernet",
+  "open_install_dir",
+  "window_minimize",
+  "window_close",
+  "window_start_drag"
+]

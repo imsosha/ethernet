@@ -1,0 +1,276 @@
+.sectionIsland {
+  width: 100%;
+  box-sizing: border-box;
+  overflow: visible !important;
+  padding: 0.375rem !important;
+  margin-top: 0.5rem;
+  border-radius: var(--border-radius-island, 1.25rem) !important;
+  background-color: var(--color-background-secondary) !important;
+}
+
+.islandHeaderTitle {
+  display: block;
+  padding: 0 1rem;
+  font-size: 0.875rem;
+  font-weight: var(--font-weight-medium, 500);
+  line-height: 1.25rem;
+  color: var(--color-text-secondary);
+  margin-top: 1rem;
+  margin-bottom: 0;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5625rem 0.75rem;
+  margin: 0.125rem 0.25rem;
+  border-radius: var(--border-radius-buttons, var(--border-radius-button, var(--border-radius-default, 0.75rem)));
+  user-select: none;
+  gap: 0.75rem;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+
+  &:hover {
+    background-color: var(--color-chat-hover, rgba(255, 255, 255, 0.06));
+  }
+}
+
+.staticRow {
+  cursor: default;
+
+  &:hover {
+    background-color: transparent;
+  }
+}
+
+.titleWithSubtitle {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.titleText {
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--color-text);
+}
+
+.subtitleText {
+  font-size: 0.8125rem;
+  color: var(--color-text-secondary);
+  line-height: 1.25;
+}
+
+.switcherWrapper {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.dropdownWrapper {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.valueSelectorBtn {
+  background: none;
+  border: none;
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--color-primary);
+  cursor: pointer;
+  padding: 0.25rem 0.5rem;
+  border-radius: var(--border-radius-buttons, var(--border-radius-button, var(--border-radius-default-small, 0.5rem)));
+  transition: background-color 0.15s ease;
+  outline: none;
+  white-space: nowrap;
+
+  &:hover {
+    background-color: var(--color-chat-hover, rgba(255, 255, 255, 0.08));
+  }
+}
+
+.chevron {
+  font-size: 1rem;
+  color: var(--color-text-secondary);
+  transition: transform 0.2s ease-in-out;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+
+  &.open {
+    transform: rotate(-180deg);
+  }
+}
+
+.dropdownBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-menu, 100);
+}
+
+.menuDropdown {
+  position: absolute;
+  top: calc(100% + 0.35rem);
+  right: 0;
+  z-index: calc(var(--z-menu, 100) + 1);
+  min-width: 12.5rem;
+  max-height: 18rem;
+  overflow-y: auto;
+  background-color: var(--color-background, #1c1c1e);
+  border-radius: var(--border-radius-ui, var(--border-radius-modal, 0.875rem));
+  box-shadow: 0 0.5rem 2rem rgba(0, 0, 0, 0.45);
+  border: none;
+  padding: 0.375rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  animation: dropdownFadeIn 0.15s ease-out;
+}
+
+@keyframes dropdownFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.dropdownOption {
+  background: none;
+  border: none;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.625rem;
+  border-radius: var(--border-radius-buttons, var(--border-radius-button, var(--border-radius-default-small, 0.625rem)));
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.15s ease;
+  outline: none;
+  color: var(--color-text);
+  font-size: 0.875rem;
+
+  &:hover {
+    background-color: var(--color-chat-hover, rgba(255, 255, 255, 0.08));
+  }
+
+  &.active {
+    background-color: var(--color-chat-hover, rgba(255, 255, 255, 0.12));
+    color: var(--color-primary);
+    font-weight: 500;
+  }
+
+  &.disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+
+    &:hover {
+      background-color: transparent;
+    }
+  }
+}
+
+.catalogToolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.375rem 0.75rem 0.25rem;
+}
+
+.toolbarActions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+
+.clearBtn {
+  white-space: nowrap !important;
+  flex-shrink: 0;
+}
+
+.searchWrap {
+  padding: 0.375rem 0.625rem;
+}
+
+.modelsList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding: 0.125rem 0.25rem 0.25rem;
+  max-height: 20rem;
+  overflow-y: auto;
+}
+
+.modelRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.45rem 0.5rem;
+  border-radius: var(--border-radius-buttons, var(--border-radius-button, 0.625rem));
+  transition: background-color 0.15s ease;
+
+  &:hover {
+    background-color: var(--color-chat-hover, rgba(255, 255, 255, 0.05));
+  }
+}
+
+.modelActions {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex-shrink: 0;
+}
+
+.progressWrap {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 5.5rem;
+}
+
+.progressTrack {
+  flex: 1;
+  height: 0.375rem;
+  border-radius: 999px;
+  background-color: var(--color-chat-hover, rgba(255, 255, 255, 0.12));
+  overflow: hidden;
+}
+
+.progressFill {
+  height: 100%;
+  background-color: var(--color-primary);
+  border-radius: 999px;
+  transition: width 0.15s ease;
+}
+
+.progressLabel {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-primary);
+  min-width: 2.2rem;
+  text-align: right;
+}
+
+.emptyState {
+  padding: 1rem 0.75rem;
+  text-align: center;
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+}

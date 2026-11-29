@@ -1,0 +1,45 @@
+@layer ui.layout {
+  .root {
+    isolation: isolate;
+    position: relative;
+
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+
+    width: var(--icon-backdrop-size, 1.875rem);
+    height: var(--icon-backdrop-size, 1.875rem);
+    border-radius: var(--icon-backdrop-radius, 0.625rem);
+
+    background-color: var(--color-icon-backdrop);
+
+    &::after {
+      pointer-events: none;
+      content: "";
+
+      position: absolute;
+      z-index: -1;
+      inset: 0;
+
+      border-radius: inherit;
+
+      background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0) 100%);
+      mix-blend-mode: plus-lighter;
+    }
+  }
+
+  .glyph {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+
+    svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+  }
+}

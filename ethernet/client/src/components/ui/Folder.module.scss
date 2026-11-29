@@ -1,0 +1,108 @@
+.folder {
+  cursor: var(--custom-cursor, pointer);
+
+  position: relative;
+
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 0 !important;
+  align-items: center;
+  justify-content: center;
+
+  width: var(--folders-sidebar-width);
+  height: var(--folders-sidebar-width);
+  min-height: var(--folders-sidebar-width);
+  padding: 0;
+  border-radius: 0;
+
+  &::before {
+    content: '';
+
+    position: absolute;
+    top: 0.25rem;
+    left: 0.25rem;
+    width: calc(var(--folders-sidebar-width) - 0.5rem);
+    height: calc(var(--folders-sidebar-width) - 0.5rem);
+
+    border-radius: 50%;
+
+    opacity: 0;
+    background: var(--color-chat-hover, rgba(0, 0, 0, 0.05));
+
+    transition: opacity 150ms;
+  }
+
+  &:hover::before {
+    opacity: 1;
+  }
+
+  &.active::before {
+    display: none;
+  }
+
+  .inner {
+    display: none !important;
+  }
+
+  .title {
+    display: none;
+  }
+
+  .iconWrapper {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: calc(var(--folders-sidebar-width) - 0.5rem);
+    height: calc(var(--folders-sidebar-width) - 0.5rem);
+  }
+
+  .icon {
+    --emoji-size: 1.375rem;
+    --custom-emoji-size: 1.375rem;
+
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.375rem;
+    color: var(--color-text-secondary);
+    transition: color 0.15s;
+  }
+
+  .badge {
+    pointer-events: none;
+    position: absolute;
+    z-index: 2;
+    top: 0.1875rem;
+    right: 0.1875rem;
+
+    width: 0.5625rem;
+    height: 0.5625rem;
+    border-radius: 50%;
+
+    background-color: var(--color-text-secondary);
+    box-shadow: 0 0 0 2px var(--color-background);
+
+    transition: background-color 0.15s, transform 0.15s;
+
+    &.badgeActive {
+      background-color: var(--color-primary);
+    }
+  }
+
+  .blocked {
+    vertical-align: middle;
+  }
+
+  &.active {
+    .icon, .title {
+      color: var(--color-primary);
+    }
+
+    .badge {
+      background-color: var(--color-primary);
+    }
+  }
+}

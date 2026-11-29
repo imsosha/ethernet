@@ -1,0 +1,211 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.topIsland {
+  margin-bottom: 0.25rem;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.mainIsland {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: 100%;
+  box-sizing: border-box;
+  overflow: visible;
+}
+
+.iconActions {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.375rem;
+  padding: 0.5rem;
+  width: 100%;
+  box-sizing: border-box;
+  justify-content: center;
+  align-items: stretch;
+
+  @media (max-width: 360px) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.actionBtn {
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 0.25rem;
+  padding: 0.5rem 0.125rem;
+  border: none;
+  border-radius: var(--border-radius-default-small, 8px);
+  background: var(--color-background-secondary);
+  color: var(--color-text);
+  cursor: pointer;
+  outline: none;
+  transition: background-color 0.15s ease, color 0.15s ease, transform 0.1s ease;
+  user-select: none;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+
+  &:hover {
+    background: var(--color-chat-hover, rgba(255, 255, 255, 0.08)) !important;
+    background-color: var(--color-chat-hover, rgba(255, 255, 255, 0.08)) !important;
+    color: var(--color-primary);
+
+    .btnIcon {
+      transform: scale(1.1);
+      color: var(--color-icon-buttons, var(--color-primary));
+    }
+  }
+
+  &:active {
+    transform: scale(0.95);
+  }
+
+  .btnIcon {
+    font-size: 1.25rem;
+    line-height: 1;
+    color: var(--color-icon-buttons, var(--color-primary));
+    transition: transform 0.15s ease;
+    flex-shrink: 0;
+  }
+
+  span {
+    font-size: 0.6875rem;
+    font-weight: var(--font-weight-medium, 500);
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+    display: block;
+    text-align: center;
+    color: var(--color-text);
+  }
+}
+
+.sectionHeader {
+  text-align: center;
+  font-size: 0.875rem;
+  font-weight: var(--font-weight-medium, 500);
+  color: var(--color-text-secondary);
+  padding: 0.5rem 0;
+  letter-spacing: 0.02em;
+  user-select: none;
+}
+
+.list {
+  padding: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.themeTitleRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  max-width: 100%;
+}
+
+.pluginsBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  padding: 0.125rem 0.375rem;
+  border-radius: 999px;
+  background: rgba(var(--color-primary-rgb, 80, 162, 234), 0.12);
+  color: var(--color-primary);
+  margin-left: 0.25rem;
+  vertical-align: middle;
+  user-select: none;
+
+  .pluginsBadgeIcon {
+    font-size: 0.8125rem;
+    flex-shrink: 0;
+  }
+}
+
+.customSvgIcon {
+  width: 2rem;
+  height: 2rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--border-radius-default-small, 8px);
+  overflow: hidden;
+  flex-shrink: 0;
+
+  svg {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+}
+
+.defaultThemeIcon {
+  width: 2rem;
+  height: 2rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--border-radius-default-small, 8px);
+  background: var(--color-chat-hover, rgba(0, 0, 0, 0.05));
+  color: var(--color-primary);
+  flex-shrink: 0;
+
+  .defaultIconGraphic {
+    font-size: 1.25rem;
+  }
+}
+
+.activeCheckIcon {
+  color: var(--color-primary);
+  font-size: 1.25rem;
+  margin-left: 0.5rem;
+  flex-shrink: 0;
+}
+
+.activeText {
+  color: var(--color-primary);
+  font-weight: 500;
+}
+
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.cssArea {
+  :global(textarea) {
+    font-family: monospace;
+    font-size: 0.8125rem;
+    min-height: 16rem;
+    resize: vertical;
+  }
+}
+
+.editorButtons {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
+}
+
+.bottomIsland {
+  margin-top: 0.5rem;
+  width: 100%;
+  box-sizing: border-box;
+}

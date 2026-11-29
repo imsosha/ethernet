@@ -1,0 +1,95 @@
+[[permission]]
+identifier = "allow-ethernet-commands"
+description = "Enables all Ethernet custom commands"
+commands.allow = [
+  "themes_list",
+  "theme_read",
+  "theme_save",
+  "theme_delete",
+  "theme_activate",
+  "plugins_list",
+  "plugin_read",
+  "plugin_save",
+  "plugin_delete",
+  "plugin_toggle",
+  "plugin_set_permission",
+  "plugin_inspect",
+  "mod_get",
+  "mod_set",
+  "wallpaper_set_file",
+  "wallpaper_clear",
+  "window_start_drag",
+  "window_minimize",
+  "window_maximize_toggle",
+  "window_fullscreen_toggle",
+  "window_close",
+  "window_is_maximized",
+  "window_set_zoom",
+  "set_window_title",
+  "set_notifications_count",
+  "open_new_window_cmd",
+  "mark_title_bar_overlay",
+  "pick_file",
+  "save_file",
+  "proxy_get_state",
+  "proxy_save",
+  "proxy_delete",
+  "proxy_set_active",
+  "proxy_toggle",
+  "proxy_parse_link",
+  "proxy_test_ping",
+  "proxy_bypass_set",
+  "proxy_bypass_test_ping",
+  "network_geo_info",
+  "show_notification",
+  "notifications_disabled_get",
+  "notifications_disabled_set",
+  "native_notifications_get",
+  "native_notifications_set",
+  "close_to_tray_disabled_get",
+  "close_to_tray_disabled_set",
+  "safe_mode_get",
+  "safe_mode_set",
+  "last_crashed_plugin_get",
+  "clear_last_crashed_plugin",
+  "report_plugin_crash",
+  "set_unread_count",
+  "media_get_system_state",
+  "media_control_system",
+  "trim_memory",
+  "get_process_memory_stats",
+  "translator_get_settings",
+  "translator_set_settings",
+  "translator_get_catalog",
+  "translator_list_installed",
+  "translator_download_pair",
+  "translator_delete_pair",
+  "translator_clear_all",
+  "transcriber_get_settings",
+  "transcriber_set_settings",
+  "transcriber_list_models",
+  "transcriber_download_model",
+  "transcriber_delete_model",
+  "transcriber_clear_all"
+]
+
+[[permission]]
+identifier = "allow-ethernet-notifications-window"
+description = "Minimal IPC commands for floating notifications window"
+commands.allow = [
+  "notif_ready",
+  "notif_clicked",
+  "notif_set_height",
+  "notif_ignore_mouse"
+]
+
+[[permission]]
+identifier = "allow-ethernet-tray-menu-window"
+description = "Minimal IPC commands for styled tray popup menu window"
+commands.allow = [
+  "tray_get_state",
+  "tray_open",
+  "tray_toggle_notifs",
+  "tray_quit"
+]
+
