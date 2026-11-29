@@ -1,0 +1,41 @@
+app-id: org.ethernet.desktop
+runtime: org.gnome.Platform
+runtime-version: '47'
+sdk: org.gnome.Sdk
+command: ethernet
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=dri
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.kde.StatusNotifierWatcher
+  - --filesystem=xdg-download
+
+modules:
+  - name: ethernet
+    buildsystem: simple
+    build-commands:
+      - mkdir -p /app/ethernet /app/bin
+      - cp -a ./* /app/ethernet/
+      - chmod 755 /app/ethernet/ethernet
+      - ln -s /app/ethernet/ethernet /app/bin/ethernet
+      - install -Dm644 /app/ethernet/ethernet.png /app/share/icons/hicolor/128x128/apps/org.ethernet.desktop.png
+      - |
+        install -Dm644 /dev/stdin /app/share/applications/org.ethernet.desktop.desktop <<'EOF'
+        [Desktop Entry]
+        Type=Application
+        Name=Ethernet
+        Comment=Ethernet Telegram Desktop
+        Exec=ethernet %U
+        Icon=org.ethernet.desktop
+        Terminal=false
+        Categories=Network;InstantMessaging;
+        StartupWMClass=ethernet
+        EOF
+    sources:
+      - type: archive
+        url: https://github.com/imsosha/ethernet/releases/download/v3.0.0/ethernet-v3.0.0-linux-x64.tar.gz
+        sha256: 948ef6c4de7abae6df1fc406e5e8896d952918894bee630262a4fb0df93c7545

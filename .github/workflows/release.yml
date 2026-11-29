@@ -73,7 +73,7 @@ jobs:
       - name: Install Tauri Linux dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf squashfs-tools desktop-file-utils libfuse2
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf squashfs-tools desktop-file-utils libfuse2 flatpak ostree
 
       - name: Install Tauri CLI
         run: cargo install tauri-cli --version "^2" --locked
@@ -95,6 +95,42 @@ jobs:
           chmod +x ethernet/ethernet-linux/build-linux.sh
           ethernet/ethernet-linux/build-linux.sh "$VER" "$PWD/linux-out"
 
+      - name: Build Linux Flatpak bundle
+        shell: bash
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          VER="${VER:-3.0.0}"
+          mkdir -p /tmp/fp-unpack /tmp/fp-build/files/ethernet /tmp/fp-build/files/bin \
+            /tmp/fp-build/files/share/icons/hicolor/128x128/apps \
+            /tmp/fp-build/files/share/applications /tmp/fp-repo
+          tar -xzf "linux-out/ethernet-v$VER-linux-x64.tar.gz" -C /tmp/fp-unpack
+          SRC_DIR="$(find /tmp/fp-unpack -mindepth 1 -maxdepth 1 -type d | head -n1)"
+          cat > /tmp/fp-build/metadata <<'EOF'
+          [Application]
+          name=org.ethernet.desktop
+          runtime=org.gnome.Platform/x86_64/47
+          sdk=org.gnome.Sdk/x86_64/47
+          command=ethernet
+          EOF
+          cp -a "$SRC_DIR"/. /tmp/fp-build/files/ethernet/
+          chmod 755 /tmp/fp-build/files/ethernet/ethernet
+          ln -s /app/ethernet/ethernet /tmp/fp-build/files/bin/ethernet
+          cp /tmp/fp-build/files/ethernet/ethernet.png /tmp/fp-build/files/share/icons/hicolor/128x128/apps/org.ethernet.desktop.png
+          cat > /tmp/fp-build/files/share/applications/org.ethernet.desktop.desktop <<'EOF'
+          [Desktop Entry]
+          Type=Application
+          Name=Ethernet
+          Comment=Ethernet Telegram Desktop
+          Exec=ethernet %U
+          Icon=org.ethernet.desktop
+          Terminal=false
+          Categories=Network;InstantMessaging;
+          StartupWMClass=ethernet
+          EOF
+          flatpak build-finish /tmp/fp-build --command=ethernet --share=ipc --share=network --socket=wayland --socket=fallback-x11 --socket=pulseaudio --device=dri --talk-name=org.freedesktop.Notifications --talk-name=org.kde.StatusNotifierWatcher --filesystem=xdg-download
+          flatpak build-export /tmp/fp-repo /tmp/fp-build
+          flatpak build-bundle /tmp/fp-repo linux-out/Ethernet-Linux-x64.flatpak org.ethernet.desktop --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
+
       - uses: actions/upload-artifact@v4
         with:
           name: release-linux
@@ -102,6 +138,7 @@ jobs:
             linux-out/*.AppImage
             linux-out/*.deb
             linux-out/*.tar.gz
+            linux-out/*.flatpak
 
   publish-release:
     needs: [build-windows, build-linux]
