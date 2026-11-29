@@ -1,7 +1,7 @@
 # Ethernet Telegram Client
 
 <p align="center">
-  <img src="docs/eth.svg" width="128" height="128" alt="Ethernet Logo" />
+  <img src="docs/ethernet-logo.gif" width="128" height="128" alt="Ethernet Logo" />
 </p>
 
 <p align="center">
@@ -15,9 +15,9 @@
 
 ---
 
-## ✨ Features
+## ▪ Features
 
-- **🎨 Advanced Theme & Visual Engine**:
+- **Advanced Theme & Visual Engine**:
   - Live Theme Editor with customizable palettes, HSL tailoring, and real-time preview.
   - Granular border-radius controls for UI, message bubbles, action buttons, and avatars.
   - Realistic frosted glass effects (ambient blur, edge glare, and refraction lighting).
