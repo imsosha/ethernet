@@ -30,7 +30,6 @@
       "../../client/electron/notifications.js": "client/electron/notifications.js",
       "../../client/electron/tray-menu.html": "client/electron/tray-menu.html",
       "../../client/electron/tray-menu.js": "client/electron/tray-menu.js",
-      "../../themes/eth.css": "themes/eth.css",
       "../../themes/telegram-desktop.css": "themes/telegram-desktop.css",
       "../../ethernet-settings.json": "ethernet-settings.json"
     },

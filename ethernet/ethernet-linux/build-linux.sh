@@ -34,7 +34,7 @@ cp -r "$ROOT/client/dist" "$STAGE/client/dist"
 for f in loader.js notifications.html notifications.js tray-menu.html tray-menu.js; do
   cp "$ROOT/client/electron/$f" "$STAGE/client/electron/$f"
 done
-cp "$ROOT/themes/eth.css" "$ROOT/themes/telegram-desktop.css" "$STAGE/themes/"
+cp -f "$ROOT"/themes/*.css "$STAGE/themes/" 2>/dev/null || true
 cp "$ROOT/ethernet-settings.json" "$STAGE/ethernet-settings.json"
 cp "$ROOT/ethernet.ico" "$STAGE/ethernet.ico" 2>/dev/null || true
 cp "$HERE/src-tauri/icons/128x128.png" "$STAGE/ethernet.png"
