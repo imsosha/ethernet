@@ -434,6 +434,13 @@
   min-height: 5rem;
 }
 
+.bypassEdgeColumn {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0 1rem 0.75rem;
+}
+
 .modalActions {
   display: flex;
   justify-content: flex-end;

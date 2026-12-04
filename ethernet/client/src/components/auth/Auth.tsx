@@ -1,16 +1,22 @@
 import '../../global/actions/initial';
 
-import { memo } from '../../lib/teact/teact';
+import { memo, useState } from '../../lib/teact/teact';
 import { getActions, withGlobal } from '../../global';
 
 import type { GlobalState } from '../../global/types';
 
 import { IS_TAURI } from '../../util/browser/globalEnvironment';
 import { IS_MAC_OS, PLATFORM_ENV } from '../../util/browser/windowEnvironment';
+import { getEthernetString } from '../../util/ethernetLang';
 
 import useCurrentOrPrev from '../../hooks/useCurrentOrPrev';
 import useHistoryBack from '../../hooks/useHistoryBack';
+import useLang from '../../hooks/useLang';
+import useLastCallback from '../../hooks/useLastCallback';
 
+import SettingsEthernetNetwork from '../left/settings/SettingsEthernetNetwork';
+import Button from '../ui/Button';
+import Modal from '../ui/Modal';
 import Transition from '../ui/Transition';
 import AuthCode from './AuthCode.async';
 import AuthPassword from './AuthPassword.async';
@@ -30,6 +36,11 @@ const Auth = ({
   const {
     returnToAuthPhoneNumber, goToAuthQrCode,
   } = getActions();
+  const lang = useLang();
+  const [isNetworkModalOpen, setIsNetworkModalOpen] = useState(false);
+
+  const openNetworkModal = useLastCallback(() => setIsNetworkModalOpen(true));
+  const closeNetworkModal = useLastCallback(() => setIsNetworkModalOpen(false));
 
   const isMobile = PLATFORM_ENV === 'iOS' || PLATFORM_ENV === 'Android';
 
@@ -88,14 +99,36 @@ const Auth = ({
   }
 
   return (
-    <Transition
-      activeKey={getActiveKey()}
-      name="fade"
-      className="Auth"
-      data-tauri-drag-region={IS_TAURI && IS_MAC_OS ? true : undefined}
-    >
-      {getScreen()}
-    </Transition>
+    <div className="Auth-root">
+      <Transition
+        activeKey={getActiveKey()}
+        name="fade"
+        className="Auth"
+        data-tauri-drag-region={IS_TAURI && IS_MAC_OS ? true : undefined}
+      >
+        {getScreen()}
+      </Transition>
+      <Button
+        size="smaller"
+        round
+        color="translucent"
+        className="auth-network-btn"
+        iconName="settings-filled"
+        ariaLabel={getEthernetString(lang, 'EthernetNetwork')}
+        onClick={openNetworkModal}
+      />
+      <Modal
+        isOpen={isNetworkModalOpen}
+        onClose={closeNetworkModal}
+        title={getEthernetString(lang, 'EthernetNetwork')}
+        hasCloseButton
+        className="auth-network-modal"
+      >
+        <div className="auth-network-modal-body custom-scroll">
+          <SettingsEthernetNetwork isActive={isNetworkModalOpen} onReset={closeNetworkModal} />
+        </div>
+      </Modal>
+    </div>
   );
 };
 

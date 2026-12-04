@@ -77,13 +77,9 @@
     "proxies": []
   },
   "safeMode": false,
-  "theme": "eth",
+  "theme": "default",
   "themeMods": {},
   "themeWallpapers": {
-    "eth": {
-      "cleared": true,
-      "file": null
-    },
     "telegram-desktop": {
       "file": "#0e1621",
       "kind": "color",

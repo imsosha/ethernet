@@ -589,6 +589,7 @@
     },
     async applyTheme(name) {
       if (!name) return;
+      if (name === 'eth') name = 'default';
       window.__ethernetApplyingTheme = true;
       window.__ethernetActiveTheme = name;
       try {
@@ -638,7 +639,64 @@
           document.documentElement.removeAttribute('data-ethernet-wallpaper-kind');
           activeWallpaperFile = null;
           activeWallpaperKind = null;
-          const cleanMod = api.buildThemeMod({}, window.__ethernetMod || {}, null, null);
+          const cleanMod = api.buildThemeMod({
+            colors: {
+              '--color-active': '#ff65a9',
+              '--color-active-darker': 'color-mix(in srgb, #ff65a9 80%, black)',
+              '--color-background': '#181818',
+              '--color-background-compact-menu': 'color-mix(in srgb, #1e1e1e 92%, transparent)',
+              '--color-background-compact-menu-hover': 'var(--color-interactive-hover)',
+              '--color-background-own': '#212021',
+              '--color-background-secondary': '#1d1d1d',
+              '--color-background-secondary-accent': '#292c33',
+              '--color-background-selected': '#2a2e37',
+              '--color-background-sidebar': '#121212',
+              '--color-borders': '#2a2d34',
+              '--color-chat-active': '#262627',
+              '--color-chat-hover': 'rgba(255, 255, 255, 0.08)',
+              '--color-default-shadow': 'rgba(0, 0, 0, 0.45)',
+              '--color-dividers': '#24272e',
+              '--color-icon-buttons': '#ffffff',
+              '--color-interactive-active': '#ff65a9',
+              '--color-interactive-hover': 'rgba(255, 255, 255, 0.08)',
+              '--color-item-hover': 'rgba(255, 255, 255, 0.08)',
+              '--color-light-shadow': 'rgba(0, 0, 0, 0.25)',
+              '--color-links': '#e2e2e2',
+              '--color-message-meta-own': '#cccccc',
+              '--color-primary': '#e65c98',
+              '--color-primary-opacity': 'color-mix(in srgb, #ff65a9 15%, transparent)',
+              '--color-primary-opacity-hover': 'color-mix(in srgb, #ff65a9 25%, transparent)',
+              '--color-primary-rgb': '255, 101, 169',
+              '--color-primary-shade': 'color-mix(in srgb, #ff65a9 88%, black)',
+              '--color-primary-shade-darker': 'color-mix(in srgb, #ff65a9 80%, black)',
+              '--color-primary-shade-rgb': '224, 89, 149',
+              '--color-primary-tint': 'color-mix(in srgb, #ff65a9 12%, transparent)',
+              '--color-send-button': '#bcbcbc',
+              '--color-text': '#e7e7e7',
+              '--color-text-meta-colored': '#cccccc',
+              '--color-text-secondary': '#b8b8b8',
+            },
+            radii: {
+              ui: 16,
+              topbar: 24,
+              foldersSidebar: 24,
+              messages: 16,
+              buttons: 12,
+              input: 24,
+              avatars: 50,
+            },
+            blurStrength: 20,
+            blurGlare: 40,
+            blurRefraction: 60,
+            blurTargets: { bubbles: true, header: false, menus: false, sidebar: true },
+            animationDuration: 90,
+            animationCurve: '0.03, 0.97, 0.19, 0.99',
+            chatWidth: 'wide',
+            messageAlignOwn: 'left',
+            messageAlignOther: 'left',
+            profileOpenMode: 'shift',
+            mediaMessageWidth: 'standard',
+          }, window.__ethernetMod || {}, null, null);
           applyModSettings(cleanMod);
           ensureStyleOrder();
           return;
@@ -971,11 +1029,13 @@
         } catch { }
       }
 
+      if (themeToApply === 'eth') {
+        themeToApply = 'default';
+      }
       if (themeToApply) {
         await api.applyTheme(themeToApply);
       } else {
-        document.documentElement.classList.remove('theme-light');
-        document.documentElement.classList.add('theme-dark');
+        await api.applyTheme('default');
       }
 
       try {
@@ -2112,27 +2172,46 @@
     }
 
     const DEFAULT_ETH_COLORS = {
-      '--color-background': '#16171a',
-      '--color-background-secondary': '#212328',
+      '--color-active': '#ff65a9',
+      '--color-active-darker': 'color-mix(in srgb, #ff65a9 80%, black)',
+      '--color-background': '#181818',
+      '--color-background-compact-menu': 'color-mix(in srgb, #1e1e1e 92%, transparent)',
+      '--color-background-compact-menu-hover': 'var(--color-interactive-hover)',
+      '--color-background-own': '#212021',
+      '--color-background-secondary': '#1d1d1d',
       '--color-background-secondary-accent': '#292c33',
       '--color-background-selected': '#2a2e37',
+      '--color-background-sidebar': '#121212',
       '--color-borders': '#2a2d34',
+      '--color-chat-active': '#262627',
+      '--color-chat-hover': 'rgba(255, 255, 255, 0.08)',
+      '--color-default-shadow': 'rgba(0, 0, 0, 0.45)',
       '--color-dividers': '#24272e',
-      '--color-text': '#f3f4f6',
-      '--color-links': '#58a6ff',
-      '--color-text-secondary': '#9da7b7',
-      '--color-primary': '#3b82f6',
-      '--color-icon-buttons': '#9da7b7',
-      '--color-text-meta-colored': '#58a6ff',
-      '--color-message-meta-own': 'rgba(243, 244, 246, 0.62)',
-      '--color-background-own': '#1e3a5f',
-      '--color-chat-active': '#2b3d58',
+      '--color-icon-buttons': '#ffffff',
+      '--color-interactive-active': '#ff65a9',
+      '--color-interactive-hover': 'rgba(255, 255, 255, 0.08)',
+      '--color-item-hover': 'rgba(255, 255, 255, 0.08)',
+      '--color-light-shadow': 'rgba(0, 0, 0, 0.25)',
+      '--color-links': '#e2e2e2',
+      '--color-message-meta-own': '#cccccc',
+      '--color-primary': '#e65c98',
+      '--color-primary-opacity': 'color-mix(in srgb, #ff65a9 15%, transparent)',
+      '--color-primary-opacity-hover': 'color-mix(in srgb, #ff65a9 25%, transparent)',
+      '--color-primary-rgb': '255, 101, 169',
+      '--color-primary-shade': 'color-mix(in srgb, #ff65a9 88%, black)',
+      '--color-primary-shade-darker': 'color-mix(in srgb, #ff65a9 80%, black)',
+      '--color-primary-shade-rgb': '224, 89, 149',
+      '--color-primary-tint': 'color-mix(in srgb, #ff65a9 12%, transparent)',
+      '--color-send-button': '#bcbcbc',
+      '--color-text': '#e7e7e7',
+      '--color-text-meta-colored': '#cccccc',
+      '--color-text-secondary': '#b8b8b8',
     };
 
     const hasActiveTheme = Boolean(window.__ethernetActiveTheme && window.__ethernetActiveTheme !== 'default');
     const colorsToApply = (hasColors && Object.keys(mod.colors).length > 0)
       ? { ...mod.colors }
-      : (window.__ethernetActiveTheme === 'eth' ? DEFAULT_ETH_COLORS : {});
+      : (!hasActiveTheme ? { ...DEFAULT_ETH_COLORS } : {});
 
     // Очищаем любые сохраненные инлайновые стили с :root, чтобы не конфликтовать со stylesheets
     for (let i = htmlStyle.length - 1; i >= 0; i--) {
@@ -2154,10 +2233,10 @@
     }
     window.__ethernetPrevColors = { ...colorsToApply };
 
-    const primaryRaw = colorsToApply['--color-primary'] || '#3b82f6';
+    const primaryRaw = colorsToApply['--color-primary'] || '#e65c98';
     const primaryHex = primaryRaw.replace(/\s*!important/g, '').trim();
     const linksColor = colorsToApply['--color-links'];
-    const bgRaw = colorsToApply['--color-background'] || (hasActiveTheme ? '' : '#16171a');
+    const bgRaw = colorsToApply['--color-background'] || (hasActiveTheme ? '' : '#181818');
 
     // Фон сайдбара строго равен основному фону (--color-background)
     if (colorsToApply['--color-background']) {

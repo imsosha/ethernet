@@ -46,6 +46,15 @@ export type ProxyConfig = {
 
 const DEFAULT_TG_WS_EDGE_IP = '149.154.167.220';
 
+const TG_WS_EDGE_PRESETS: { ip: string; label: string }[] = [
+  { ip: '149.154.167.220', label: '149.154.167.220 — DC2 / EU (Default)' },
+  { ip: '149.154.167.51', label: '149.154.167.51 — DC2 (Amsterdam)' },
+  { ip: '149.154.167.91', label: '149.154.167.91 — DC4 (Amsterdam)' },
+  { ip: '149.154.175.53', label: '149.154.175.53 — DC1 (Miami, US)' },
+  { ip: '149.154.175.100', label: '149.154.175.100 — DC3 (Miami, US)' },
+  { ip: '91.108.56.130', label: '91.108.56.130 — DC5 (Singapore)' },
+];
+
 type TgWsBypassState = {
   enabled: boolean;
   edgeIp: string;
@@ -469,32 +478,55 @@ const SettingsEthernetNetwork: FC<OwnProps> = ({ isActive, onReset }) => {
         </div>
 
         {proxyState.tgWsBypass.enabled && (
-          <div className={styles.bypassEdgeRow}>
-            <input
-              type="text"
-              className={styles.bypassEdgeInput}
-              placeholder={DEFAULT_TG_WS_EDGE_IP}
-              value={bypassEdgeInput}
-              onChange={(e) => setBypassEdgeInput(e.target.value)}
-            />
-            <button
-              type="button"
-              className={styles.bypassSmallBtn}
-              onClick={() => handleSaveBypassIp()}
+          <div className={styles.bypassEdgeColumn}>
+            <select
+              className={styles.formSelect}
+              value={TG_WS_EDGE_PRESETS.some((p) => p.ip === bypassEdgeInput.trim()) ? bypassEdgeInput.trim() : 'custom'}
+              onChange={(e) => {
+                const val = e.target.value;
+                if (val === 'custom') {
+                  if (TG_WS_EDGE_PRESETS.some((p) => p.ip === bypassEdgeInput.trim())) {
+                    setBypassEdgeInput('');
+                  }
+                } else {
+                  setBypassEdgeInput(val);
+                  void handleSaveBypassIp(val);
+                }
+              }}
             >
-              {getEthernetString(lang, 'EthernetActionSave')}
-            </button>
-            {bypassEdgeInput.trim() !== DEFAULT_TG_WS_EDGE_IP && (
-              <button
-                type="button"
-                className={styles.bypassResetBtn}
-                onClick={() => {
-                  setBypassEdgeInput(DEFAULT_TG_WS_EDGE_IP);
-                  void handleSaveBypassIp(DEFAULT_TG_WS_EDGE_IP);
-                }}
-              >
-                {getEthernetString(lang, 'BypassResetDefault')}
-              </button>
+              {TG_WS_EDGE_PRESETS.map((preset) => (
+                <option key={preset.ip} value={preset.ip}>{preset.label}</option>
+              ))}
+              <option value="custom">Custom IP...</option>
+            </select>
+
+            {!TG_WS_EDGE_PRESETS.some((p) => p.ip === bypassEdgeInput.trim()) && (
+              <div className={styles.bypassEdgeRow}>
+                <input
+                  type="text"
+                  className={styles.bypassEdgeInput}
+                  placeholder={DEFAULT_TG_WS_EDGE_IP}
+                  value={bypassEdgeInput}
+                  onChange={(e) => setBypassEdgeInput(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className={styles.bypassSmallBtn}
+                  onClick={() => handleSaveBypassIp()}
+                >
+                  {getEthernetString(lang, 'EthernetActionSave')}
+                </button>
+                <button
+                  type="button"
+                  className={styles.bypassResetBtn}
+                  onClick={() => {
+                    setBypassEdgeInput(DEFAULT_TG_WS_EDGE_IP);
+                    void handleSaveBypassIp(DEFAULT_TG_WS_EDGE_IP);
+                  }}
+                >
+                  {getEthernetString(lang, 'BypassResetDefault')}
+                </button>
+              </div>
             )}
           </div>
         )}
