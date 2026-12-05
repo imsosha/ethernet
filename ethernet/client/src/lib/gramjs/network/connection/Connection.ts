@@ -4,6 +4,7 @@ import type { AbridgedPacketCodec } from './TCPAbridged';
 import { AsyncQueue, PromisedWebSockets } from '../../extensions';
 
 import HttpStream from '../../extensions/HttpStream';
+import { isBridgeEnabled } from '../../extensions/PromisedWebSockets';
 
 interface ConnectionInterfaceParams {
   ip: string;
@@ -251,7 +252,10 @@ export class HttpConnection extends Connection {
     this.href = HttpStream.getURL(this._ip, this._port, this._isTestServer, this._isPremium);
   }
 
-  send(data: Uint8Array) {
+  async send(data: Uint8Array) {
+    if (await isBridgeEnabled()) {
+      throw new Error('HTTP transport is blocked while MTProto/WebProxy bridge is active');
+    }
     return this.socket.write(data);
   }
 

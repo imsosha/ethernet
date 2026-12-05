@@ -22,6 +22,15 @@ export function invalidateBridgeConfigCache() {
   cachedBridgeConfig = undefined;
 }
 
+export function isBridgeEnabledCached(): boolean {
+  return Boolean(cachedBridgeConfig?.value?.enabled);
+}
+
+export async function isBridgeEnabled(): Promise<boolean> {
+  const cfg = await fetchBridgeConfig();
+  return Boolean(cfg?.enabled);
+}
+
 async function fetchBridgeConfig(forceRefresh = false): Promise<TgBridgeConfig | undefined> {
   const now = Date.now();
   if (!forceRefresh && cachedBridgeConfig && cachedBridgeConfig.expiresAt > now) {

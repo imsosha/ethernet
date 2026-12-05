@@ -1,9 +1,65 @@
+use std::pin::Pin;
 use std::sync::{Arc, OnceLock, RwLock};
+use std::task::{Context, Poll};
 use std::time::Duration;
 
 use base64::Engine;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
 use tokio::net::{TcpListener, TcpStream};
+
+enum UpstreamStream {
+    Plain(TcpStream),
+    Tls(tokio_native_tls::TlsStream<TcpStream>),
+}
+
+impl UpstreamStream {
+    fn set_nodelay(&self, nodelay: bool) -> std::io::Result<()> {
+        match self {
+            UpstreamStream::Plain(s) => s.set_nodelay(nodelay),
+            UpstreamStream::Tls(s) => s.get_ref().get_ref().get_ref().set_nodelay(nodelay),
+        }
+    }
+}
+
+impl AsyncRead for UpstreamStream {
+    fn poll_read(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<std::io::Result<()>> {
+        match self.get_mut() {
+            UpstreamStream::Plain(s) => Pin::new(s).poll_read(cx, buf),
+            UpstreamStream::Tls(s) => Pin::new(s).poll_read(cx, buf),
+        }
+    }
+}
+
+impl AsyncWrite for UpstreamStream {
+    fn poll_write(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<std::io::Result<usize>> {
+        match self.get_mut() {
+            UpstreamStream::Plain(s) => Pin::new(s).poll_write(cx, buf),
+            UpstreamStream::Tls(s) => Pin::new(s).poll_write(cx, buf),
+        }
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        match self.get_mut() {
+            UpstreamStream::Plain(s) => Pin::new(s).poll_flush(cx),
+            UpstreamStream::Tls(s) => Pin::new(s).poll_flush(cx),
+        }
+    }
+
+    fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        match self.get_mut() {
+            UpstreamStream::Plain(s) => Pin::new(s).poll_shutdown(cx),
+            UpstreamStream::Tls(s) => Pin::new(s).poll_shutdown(cx),
+        }
+    }
+}
 
 use crate::{security, settings};
 
@@ -481,8 +537,8 @@ async fn connect_via_http_proxy(
     proxy: &UpstreamProxy,
     target_host: &str,
     target_port: u16,
-) -> Result<TcpStream, String> {
-    let mut stream = tokio::time::timeout(
+) -> Result<UpstreamStream, String> {
+    let tcp = tokio::time::timeout(
         Duration::from_secs(12),
         TcpStream::connect((proxy.server.as_str(), proxy.port)),
     )
@@ -490,7 +546,24 @@ async fn connect_via_http_proxy(
     .map_err(|_| "HTTP proxy connect timeout".to_string())?
     .map_err(|e| e.to_string())?;
 
-    let _ = stream.set_nodelay(true);
+    let _ = tcp.set_nodelay(true);
+
+    let mut stream = if proxy.protocol == "https" {
+        let native_conn = native_tls::TlsConnector::new()
+            .map_err(|e| format!("HTTPS proxy TLS init error: {e}"))?;
+        let connector = tokio_native_tls::TlsConnector::from(native_conn);
+        let tls = tokio::time::timeout(
+            Duration::from_secs(12),
+            connector.connect(proxy.server.as_str(), tcp),
+        )
+        .await
+        .map_err(|_| "HTTPS proxy TLS handshake timeout".to_string())?
+        .map_err(|e| format!("HTTPS proxy TLS handshake failed: {e}"))?;
+        UpstreamStream::Tls(tls)
+    } else {
+        UpstreamStream::Plain(tcp)
+    };
+
     let mut req = format!(
         "CONNECT {}:{} HTTP/1.1\r\nHost: {}:{}\r\nProxy-Connection: Keep-Alive\r\n",
         target_host, target_port, target_host, target_port
@@ -534,7 +607,7 @@ async fn open_upstream_tunnel(
     target_port: u16,
     relay_port: u16,
     allow_loopback_for_test: bool,
-) -> Result<TcpStream, String> {
+) -> Result<UpstreamStream, String> {
     if !is_valid_tunnel_target_host(target_host) || target_port == 0 {
         return Err("Invalid tunnel target host or port".to_string());
     }
@@ -560,7 +633,7 @@ async fn open_upstream_tunnel(
                     )
                     .await
                     {
-                        return Ok(stream);
+                        return Ok(UpstreamStream::Plain(stream));
                     }
                 }
             }
@@ -594,7 +667,7 @@ async fn open_upstream_tunnel(
                 )
                 .await
                 {
-                    Ok(Ok(stream)) => return Ok(stream),
+                    Ok(Ok(stream)) => return Ok(UpstreamStream::Plain(stream)),
                     Ok(Err(e)) => last_err = e.to_string(),
                     Err(_) => last_err = "Direct TCP connect timeout".to_string(),
                 }
@@ -608,8 +681,8 @@ async fn open_upstream_tunnel(
                 return Err("Blocked recursive upstream proxy loop".to_string());
             }
             match proxy.protocol.as_str() {
-                "socks5" => connect_via_socks5(&proxy, target_host, target_port).await,
-                "socks4" => connect_via_socks4(&proxy, target_host, target_port).await,
+                "socks5" => connect_via_socks5(&proxy, target_host, target_port).await.map(UpstreamStream::Plain),
+                "socks4" => connect_via_socks4(&proxy, target_host, target_port).await.map(UpstreamStream::Plain),
                 "http" | "https" => connect_via_http_proxy(&proxy, target_host, target_port).await,
                 other => Err(format!("Unsupported proxy protocol: {}", other)),
             }

@@ -1,9 +1,65 @@
+use std::pin::Pin;
 use std::sync::{Arc, OnceLock, RwLock};
+use std::task::{Context, Poll};
 use std::time::Duration;
 
 use base64::Engine;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
 use tokio::net::{TcpListener, TcpStream};
+
+enum UpstreamStream {
+    Plain(TcpStream),
+    Tls(tokio_native_tls::TlsStream<TcpStream>),
+}
+
+impl UpstreamStream {
+    fn set_nodelay(&self, nodelay: bool) -> std::io::Result<()> {
+        match self {
+            UpstreamStream::Plain(s) => s.set_nodelay(nodelay),
+            UpstreamStream::Tls(s) => s.get_ref().get_ref().get_ref().set_nodelay(nodelay),
+        }
+    }
+}
+
+impl AsyncRead for UpstreamStream {
+    fn poll_read(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<std::io::Result<()>> {
+        match self.get_mut() {
+            UpstreamStream::Plain(s) => Pin::new(s).poll_read(cx, buf),
+            UpstreamStream::Tls(s) => Pin::new(s).poll_read(cx, buf),
+        }
+    }
+}
+
+impl AsyncWrite for UpstreamStream {
+    fn poll_write(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<std::io::Result<usize>> {
+        match self.get_mut() {
+            UpstreamStream::Plain(s) => Pin::new(s).poll_write(cx, buf),
+            UpstreamStream::Tls(s) => Pin::new(s).poll_write(cx, buf),
+        }
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        match self.get_mut() {
+            UpstreamStream::Plain(s) => Pin::new(s).poll_flush(cx),
+            UpstreamStream::Tls(s) => Pin::new(s).poll_flush(cx),
+        }
+    }
+
+    fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        match self.get_mut() {
+            UpstreamStream::Plain(s) => Pin::new(s).poll_shutdown(cx),
+            UpstreamStream::Tls(s) => Pin::new(s).poll_shutdown(cx),
+        }
+    }
+}
 
 use crate::{security, settings};
 
@@ -212,9 +268,112 @@ pub(crate) fn is_peer_in_own_process_tree(peer_port: u16, relay_port: u16) -> bo
     false
 }
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "linux")]
+pub(crate) fn is_peer_in_own_process_tree(peer_port: u16, relay_port: u16) -> bool {
+    let Ok(status) = std::fs::read_to_string("/proc/self/status") else {
+        return false;
+    };
+    let my_uid = status
+        .lines()
+        .find_map(|line| {
+            line.strip_prefix("Uid:")
+                .and_then(|rest| rest.split_whitespace().next())
+                .and_then(|s| s.parse::<u32>().ok())
+        });
+    let Some(my_uid) = my_uid else {
+        return false;
+    };
+
+    let find_inode_in_proc_net = |path: &str| -> Option<(u32, String)> {
+        let content = std::fs::read_to_string(path).ok()?;
+        for line in content.lines().skip(1) {
+            let cols: Vec<&str> = line.split_whitespace().collect();
+            if cols.len() < 10 {
+                continue;
+            }
+            let Some((_, lport_hex)) = cols[1].split_once(':') else {
+                continue;
+            };
+            let Some((_, rport_hex)) = cols[2].split_once(':') else {
+                continue;
+            };
+            let Ok(lport) = u16::from_str_radix(lport_hex, 16) else {
+                continue;
+            };
+            let Ok(rport) = u16::from_str_radix(rport_hex, 16) else {
+                continue;
+            };
+            if lport == peer_port && rport == relay_port {
+                let uid = cols[7].parse::<u32>().ok()?;
+                let inode = cols[9].to_string();
+                return Some((uid, inode));
+            }
+        }
+        None
+    };
+
+    let Some((sock_uid, inode)) = find_inode_in_proc_net("/proc/net/tcp")
+        .or_else(|| find_inode_in_proc_net("/proc/net/tcp6"))
+    else {
+        return false;
+    };
+    if sock_uid != my_uid || inode == "0" {
+        return false;
+    }
+
+    let needle = format!("socket:[{}]", inode);
+    let my_pid = std::process::id();
+    let mut allowed_pids = std::collections::HashSet::new();
+    allowed_pids.insert(my_pid);
+
+    if let Ok(entries) = std::fs::read_dir("/proc") {
+        let mut children_map: std::collections::HashMap<u32, Vec<u32>> = std::collections::HashMap::new();
+        for entry in entries.flatten() {
+            let Ok(pid) = entry.file_name().to_string_lossy().parse::<u32>() else {
+                continue;
+            };
+            if let Ok(stat) = std::fs::read_to_string(entry.path().join("stat")) {
+                if let Some(rparen) = stat.rfind(')') {
+                    let after = stat[rparen + 1..].trim_start();
+                    let mut parts = after.split_whitespace();
+                    let _state = parts.next();
+                    if let Some(ppid) = parts.next().and_then(|s| s.parse::<u32>().ok()) {
+                        children_map.entry(ppid).or_default().push(pid);
+                    }
+                }
+            }
+        }
+        let mut stack = vec![my_pid];
+        while let Some(curr) = stack.pop() {
+            if let Some(kids) = children_map.get(&curr) {
+                for &kid in kids {
+                    if allowed_pids.insert(kid) {
+                        stack.push(kid);
+                    }
+                }
+            }
+        }
+    }
+
+    for pid in allowed_pids {
+        let fd_dir = format!("/proc/{}/fd", pid);
+        if let Ok(fds) = std::fs::read_dir(fd_dir) {
+            for fd in fds.flatten() {
+                if let Ok(target) = std::fs::read_link(fd.path()) {
+                    if target.to_string_lossy() == needle {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+
+    false
+}
+
+#[cfg(all(not(target_os = "windows"), not(target_os = "linux")))]
 pub(crate) fn is_peer_in_own_process_tree(_peer_port: u16, _relay_port: u16) -> bool {
-    true
+    false
 }
 
 pub(crate) fn active_relay_port() -> Option<u16> {
@@ -481,8 +640,8 @@ async fn connect_via_http_proxy(
     proxy: &UpstreamProxy,
     target_host: &str,
     target_port: u16,
-) -> Result<TcpStream, String> {
-    let mut stream = tokio::time::timeout(
+) -> Result<UpstreamStream, String> {
+    let tcp = tokio::time::timeout(
         Duration::from_secs(12),
         TcpStream::connect((proxy.server.as_str(), proxy.port)),
     )
@@ -490,7 +649,24 @@ async fn connect_via_http_proxy(
     .map_err(|_| "HTTP proxy connect timeout".to_string())?
     .map_err(|e| e.to_string())?;
 
-    let _ = stream.set_nodelay(true);
+    let _ = tcp.set_nodelay(true);
+
+    let mut stream = if proxy.protocol == "https" {
+        let native_conn = native_tls::TlsConnector::new()
+            .map_err(|e| format!("HTTPS proxy TLS init error: {e}"))?;
+        let connector = tokio_native_tls::TlsConnector::from(native_conn);
+        let tls = tokio::time::timeout(
+            Duration::from_secs(12),
+            connector.connect(proxy.server.as_str(), tcp),
+        )
+        .await
+        .map_err(|_| "HTTPS proxy TLS handshake timeout".to_string())?
+        .map_err(|e| format!("HTTPS proxy TLS handshake failed: {e}"))?;
+        UpstreamStream::Tls(tls)
+    } else {
+        UpstreamStream::Plain(tcp)
+    };
+
     let mut req = format!(
         "CONNECT {}:{} HTTP/1.1\r\nHost: {}:{}\r\nProxy-Connection: Keep-Alive\r\n",
         target_host, target_port, target_host, target_port
@@ -534,7 +710,7 @@ async fn open_upstream_tunnel(
     target_port: u16,
     relay_port: u16,
     allow_loopback_for_test: bool,
-) -> Result<TcpStream, String> {
+) -> Result<UpstreamStream, String> {
     if !is_valid_tunnel_target_host(target_host) || target_port == 0 {
         return Err("Invalid tunnel target host or port".to_string());
     }
@@ -560,7 +736,7 @@ async fn open_upstream_tunnel(
                     )
                     .await
                     {
-                        return Ok(stream);
+                        return Ok(UpstreamStream::Plain(stream));
                     }
                 }
             }
@@ -594,7 +770,7 @@ async fn open_upstream_tunnel(
                 )
                 .await
                 {
-                    Ok(Ok(stream)) => return Ok(stream),
+                    Ok(Ok(stream)) => return Ok(UpstreamStream::Plain(stream)),
                     Ok(Err(e)) => last_err = e.to_string(),
                     Err(_) => last_err = "Direct TCP connect timeout".to_string(),
                 }
@@ -608,8 +784,8 @@ async fn open_upstream_tunnel(
                 return Err("Blocked recursive upstream proxy loop".to_string());
             }
             match proxy.protocol.as_str() {
-                "socks5" => connect_via_socks5(&proxy, target_host, target_port).await,
-                "socks4" => connect_via_socks4(&proxy, target_host, target_port).await,
+                "socks5" => connect_via_socks5(&proxy, target_host, target_port).await.map(UpstreamStream::Plain),
+                "socks4" => connect_via_socks4(&proxy, target_host, target_port).await.map(UpstreamStream::Plain),
                 "http" | "https" => connect_via_http_proxy(&proxy, target_host, target_port).await,
                 other => Err(format!("Unsupported proxy protocol: {}", other)),
             }

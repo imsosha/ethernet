@@ -1264,6 +1264,10 @@
               }
             }
             if (an === 'style') {
+              if (!allowStyle) {
+                child.removeAttribute('style');
+                continue;
+              }
               const cleanedStyle = sanitizeCssText(attr.value, allowExternal);
               if (!cleanedStyle || /javascript\s*:|vbscript\s*:/i.test(cleanedStyle)) {
                 child.removeAttribute('style');
@@ -1301,6 +1305,19 @@
     'media_get_system_state',
     'get_process_memory_stats',
     'show_notification',
+  ]);
+
+  const ALLOWED_PLUGIN_STORE_ACTIONS = new Set([
+    'openChat',
+    'openChatByUsername',
+    'openChatWithInfo',
+    'focusMessage',
+    'openSettingsScreen',
+    'showNotification',
+    'dismissNotification',
+    'loadFullUser',
+    'loadFullChat',
+    'loadChatHistory',
   ]);
 
   const PLUGIN_IFRAME_BOOTSTRAP = `<!DOCTYPE html>
@@ -1800,6 +1817,9 @@
           case 'storeAction': {
             if (!hasPermission('telegram.store')) return reply(null, 'Permission denied: telegram.store');
             const actName = String(msg.payload?.action || '');
+            if (!ALLOWED_PLUGIN_STORE_ACTIONS.has(actName)) {
+              return reply(null, `Store action not allowed for plugins: ${actName}`);
+            }
             const actions = api.store.getActions?.() || {};
             if (typeof actions[actName] === 'function') {
               const res = await actions[actName](...(Array.isArray(msg.payload?.args) ? msg.payload.args : []));

@@ -216,6 +216,23 @@ fn validate_repo_slug(repo: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
 }
 
+pub fn is_allowed_initial_release_url(raw_url: &str) -> bool {
+    let Ok(url) = reqwest::Url::parse(raw_url.trim()) else {
+        return false;
+    };
+    if url.scheme() != "https" || url.port().is_some() {
+        return false;
+    }
+    if !url.username().is_empty() || url.password().is_some() {
+        return false;
+    }
+    let Some(host) = url.host_str() else {
+        return false;
+    };
+    host.eq_ignore_ascii_case("github.com")
+        && url.path().starts_with("/imsosha/ethernet/releases/download/")
+}
+
 pub fn is_allowed_github_download_url(raw_url: &str) -> bool {
     let Ok(url) = reqwest::Url::parse(raw_url.trim()) else {
         return false;
@@ -870,13 +887,14 @@ pub mod commands {
         }
         let _guard = InstallGuard;
 
-        if !is_allowed_github_download_url(&request.download_url) {
-            return Err("Недопустимый URL загрузки (разрешены только официальные HTTPS-источники GitHub)".to_string());
+        if !is_allowed_initial_release_url(&request.download_url) {
+            return Err("Недопустимый URL загрузки (разрешены только официальные релизы imsosha/ethernet на GitHub)".to_string());
         }
-        if let Some(ref csum) = request.checksum_url {
-            if !is_allowed_github_download_url(csum) {
-                return Err("Недопустимый URL файла контрольных сумм".to_string());
-            }
+        let Some(ref csum_url) = request.checksum_url else {
+            return Err("Отсутствует URL файла контрольных сумм SHA-256 — установка без проверки запрещена".to_string());
+        };
+        if !is_allowed_initial_release_url(csum_url) {
+            return Err("Недопустимый URL файла контрольных сумм (разрешены только официальные релизы imsosha/ethernet)".to_string());
         }
 
         let install_dir = PathBuf::from(request.install_dir.trim());
@@ -1029,39 +1047,37 @@ pub mod commands {
             },
         );
 
-        if let Some(ref csum_url) = request.checksum_url {
-            let csum_resp = client.get(csum_url).send().await.map_err(|e| {
-                let _ = fs::remove_file(&tmp_path);
-                format!("Не удалось загрузить checksums.sha256: {e}")
-            })?;
-            if !csum_resp.status().is_success() {
-                let _ = fs::remove_file(&tmp_path);
-                return Err(format!(
-                    "Не удалось получить checksums.sha256 (HTTP {})",
-                    csum_resp.status()
-                ));
-            }
-            if !is_allowed_github_download_url(csum_resp.url().as_str()) {
-                let _ = fs::remove_file(&tmp_path);
-                return Err("URL файла контрольных сумм перенаправлен на недоверенный хост".to_string());
-            }
-            let csum_text = csum_resp.text().await.map_err(|e| {
-                let _ = fs::remove_file(&tmp_path);
-                format!("Ошибка чтения checksums.sha256: {e}")
-            })?;
-            let Some(expected_sha) = parse_checksum_file(&csum_text, &request.asset_name) else {
-                let _ = fs::remove_file(&tmp_path);
-                return Err(format!(
-                    "В checksums.sha256 не найдена запись для {}",
-                    request.asset_name
-                ));
-            };
-            if expected_sha != actual_sha256 {
-                let _ = fs::remove_file(&tmp_path);
-                return Err(format!(
-                    "Несовпадение контрольной суммы SHA-256! Ожидалось {expected_sha}, получено {actual_sha256}"
-                ));
-            }
+        let csum_resp = client.get(csum_url).send().await.map_err(|e| {
+            let _ = fs::remove_file(&tmp_path);
+            format!("Не удалось загрузить checksums.sha256: {e}")
+        })?;
+        if !csum_resp.status().is_success() {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(format!(
+                "Не удалось получить checksums.sha256 (HTTP {})",
+                csum_resp.status()
+            ));
+        }
+        if !is_allowed_github_download_url(csum_resp.url().as_str()) {
+            let _ = fs::remove_file(&tmp_path);
+            return Err("URL файла контрольных сумм перенаправлен на недоверенный хост".to_string());
+        }
+        let csum_text = csum_resp.text().await.map_err(|e| {
+            let _ = fs::remove_file(&tmp_path);
+            format!("Ошибка чтения checksums.sha256: {e}")
+        })?;
+        let Some(expected_sha) = parse_checksum_file(&csum_text, &request.asset_name) else {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(format!(
+                "В checksums.sha256 не найдена запись для {}",
+                request.asset_name
+            ));
+        };
+        if expected_sha != actual_sha256 {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(format!(
+                "Несовпадение контрольной суммы SHA-256! Ожидалось {expected_sha}, получено {actual_sha256}"
+            ));
         }
 
         emit_progress(

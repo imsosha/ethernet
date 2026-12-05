@@ -8,6 +8,7 @@ import { Api } from '../tl';
 import GZIPPacked from '../tl/core/GZIPPacked';
 import RPCResult from '../tl/core/RPCResult';
 import { type Connection, HttpConnection } from './connection';
+import { isBridgeEnabled, isBridgeEnabledCached } from '../extensions/PromisedWebSockets';
 import { UpdateConnectionState, UpdateServerTimeOffset, UpdateSessionGap } from './updates';
 
 import { type Update } from '../client/TelegramClient';
@@ -352,14 +353,17 @@ export default class MTProtoSender {
       return false;
     }
     this.isConnecting = true;
+    const bridgeActive = isBridgeEnabledCached() || await isBridgeEnabled();
+    const allowHttpFallback = this._shouldAllowHttpTransport && !bridgeActive;
     this._isFallback = Boolean((this._shouldForceHttpTransport || shouldUseFallback)
-      && this._shouldAllowHttpTransport);
+      && allowHttpFallback);
     this._connection = connection;
     this._fallbackConnection = fallbackConnection;
 
     for (let attempt = 0; attempt < this._retries + this._retriesToFallback; attempt++) {
       try {
-        if (attempt >= this._retriesToFallback && this._shouldAllowHttpTransport) {
+        const stillBridgeActive = isBridgeEnabledCached() || await isBridgeEnabled();
+        if (attempt >= this._retriesToFallback && this._shouldAllowHttpTransport && !stillBridgeActive) {
           this._isFallback = true;
           this.logWithIndex.warn('Using fallback connection');
           this._log.warn('Using fallback connection');
@@ -1504,7 +1508,7 @@ export default class MTProtoSender {
 
   private handleSecurityError() {
     this._log.warn('Invalid encrypted packet');
-    if (!this._isFallback && this._shouldAllowHttpTransport) {
+    if (!this._isFallback && this._shouldAllowHttpTransport && !isBridgeEnabledCached()) {
       this._shouldUseFallbackOnReconnect = true;
     }
     this.reconnect();

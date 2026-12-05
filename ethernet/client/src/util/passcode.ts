@@ -1,7 +1,10 @@
 import { PASSCODE_IDB_STORE } from './browser/idb';
 
 const IV_LENGTH = 12;
-const SALT = 'harder better faster stronger';
+const LEGACY_SALT = 'harder better faster stronger';
+const PBKDF2_ITERATIONS = 210_000;
+const PBKDF2_SALT_LENGTH = 16;
+const SALT_STORE_KEY = 'passcodeSalt';
 
 let currentPasscodeHash: ArrayBuffer | undefined;
 
@@ -16,7 +19,9 @@ export function setPasscodeHash(passcodeHash: ArrayBuffer) {
 }
 
 export async function setupPasscode(passcode: string) {
-  currentPasscodeHash = await sha256(passcode);
+  const salt = crypto.getRandomValues(new Uint8Array(PBKDF2_SALT_LENGTH));
+  await store(SALT_STORE_KEY, salt.buffer);
+  currentPasscodeHash = await derivePbkdf2Key(passcode, salt);
 }
 
 export async function encryptSession(sessionJson?: string, globalJson?: string, sharedStateJson?: string) {
@@ -73,12 +78,11 @@ export async function decryptSessionByCurrentHash() {
 }
 
 export async function decryptSession(passcode: string) {
-  const passcodeHash = await sha256(passcode);
-
-  const [sessionEncrypted, globalEncrypted, sharedStateEncrypted] = await Promise.all([
+  const [sessionEncrypted, globalEncrypted, sharedStateEncrypted, storedSaltBuf] = await Promise.all([
     load('sessionEncrypted'),
     load('globalEncrypted'),
     load('sharedStateEncrypted'),
+    load(SALT_STORE_KEY),
   ]);
 
   if (!sessionEncrypted || !globalEncrypted) {
@@ -86,6 +90,11 @@ export async function decryptSession(passcode: string) {
     console.error('[api/passcode] Missing required stored fields');
     throw new UnrecoverablePasscodeError('[api/passcode] Missing required stored fields');
   }
+
+  const isLegacy = !storedSaltBuf;
+  const passcodeHash = storedSaltBuf
+    ? await derivePbkdf2Key(passcode, new Uint8Array(storedSaltBuf))
+    : await legacySha256(passcode);
 
   try {
     // `sharedStateEncrypted` may be absent for sessions locked before it was persisted
@@ -95,7 +104,16 @@ export async function decryptSession(passcode: string) {
       sharedStateEncrypted ? aesDecrypt(sharedStateEncrypted, passcodeHash) : undefined,
     ]);
 
-    currentPasscodeHash = passcodeHash;
+    if (isLegacy) {
+      // Transparently migrate legacy SHA-256 vaults to PBKDF2 with random per-vault salt
+      const newSalt = crypto.getRandomValues(new Uint8Array(PBKDF2_SALT_LENGTH));
+      const newHash = await derivePbkdf2Key(passcode, newSalt);
+      await store(SALT_STORE_KEY, newSalt.buffer);
+      currentPasscodeHash = newHash;
+      await encryptSession(sessionJson, globalJson, sharedStateJson);
+    } else {
+      currentPasscodeHash = passcodeHash;
+    }
 
     return { sessionJson, globalJson, sharedStateJson };
   } catch (err) {
@@ -114,8 +132,28 @@ export function clearEncryptedSession() {
   return PASSCODE_IDB_STORE.clear();
 }
 
-function sha256(plaintext: string) {
-  return crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${plaintext}${SALT}`));
+async function derivePbkdf2Key(plaintext: string, salt: Uint8Array<ArrayBuffer>): Promise<ArrayBuffer> {
+  const keyMaterial = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(plaintext),
+    'PBKDF2',
+    false,
+    ['deriveBits'],
+  );
+  return crypto.subtle.deriveBits(
+    {
+      name: 'PBKDF2',
+      salt,
+      iterations: PBKDF2_ITERATIONS,
+      hash: 'SHA-256',
+    },
+    keyMaterial,
+    256,
+  );
+}
+
+function legacySha256(plaintext: string) {
+  return crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${plaintext}${LEGACY_SALT}`));
 }
 
 function store(key: string, value: ArrayBuffer) {

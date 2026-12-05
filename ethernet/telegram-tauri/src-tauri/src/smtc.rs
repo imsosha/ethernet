@@ -2,10 +2,10 @@
 mod imp {
     use std::io::{BufRead, BufReader, Write};
     use std::os::windows::process::CommandExt;
-    use std::path::PathBuf;
     use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
     use std::sync::{Mutex, OnceLock};
 
+    use base64::Engine;
     use serde_json::Value;
 
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -25,37 +25,13 @@ mod imp {
         })
     }
 
-    fn resolve_script_path() -> Option<PathBuf> {
-        let fallback_dir = std::env::var_os("LOCALAPPDATA")
-            .map(PathBuf::from)
-            .map(|p| p.join("org.ethernet.desktop"))
-            .unwrap_or_else(std::env::temp_dir);
-        let _ = std::fs::create_dir_all(&fallback_dir);
-        if std::fs::symlink_metadata(&fallback_dir)
-            .map(|m| m.file_type().is_symlink())
-            .unwrap_or(false)
-        {
-            return None;
+    fn encode_ps_utf16_base64(script: &str) -> String {
+        let clean = script.strip_prefix('\u{feff}').unwrap_or(script);
+        let mut bytes = Vec::with_capacity(clean.len() * 2);
+        for u in clean.encode_utf16() {
+            bytes.extend_from_slice(&u.to_le_bytes());
         }
-        let fallback = fallback_dir.join("ethernet-system-media.ps1");
-        if let Ok(meta) = std::fs::symlink_metadata(&fallback) {
-            if meta.file_type().is_symlink() {
-                return None;
-            }
-        }
-        let expected = if EMBEDDED_SMTC_PS1.starts_with('\u{feff}') {
-            EMBEDDED_SMTC_PS1.to_string()
-        } else {
-            format!("\u{feff}{}", EMBEDDED_SMTC_PS1)
-        };
-        let needs_write = !fallback.exists()
-            || std::fs::read(&fallback)
-                .map(|b| b != expected.as_bytes())
-                .unwrap_or(true);
-        if needs_write {
-            std::fs::write(&fallback, expected.as_bytes()).ok()?;
-        }
-        Some(fallback)
+        base64::engine::general_purpose::STANDARD.encode(bytes)
     }
 
     struct Worker {
@@ -67,18 +43,16 @@ mod imp {
 
     impl Worker {
         fn spawn() -> Option<Self> {
-            let script = resolve_script_path()?;
+            let encoded = encode_ps_utf16_base64(EMBEDDED_SMTC_PS1);
             let ps_bin = crate::security::system_windows_binary(r"WindowsPowerShell\v1.0\powershell.exe");
             let mut child = Command::new(ps_bin)
                 .args([
                     "-NoProfile",
                     "-NoLogo",
                     "-NonInteractive",
-                    "-ExecutionPolicy",
-                    "Bypass",
-                    "-File",
+                    "-EncodedCommand",
                 ])
-                .arg(&script)
+                .arg(&encoded)
                 .creation_flags(CREATE_NO_WINDOW)
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
