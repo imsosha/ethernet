@@ -431,24 +431,19 @@ mod win_single_instance {
     }
 }
 
-fn build_webview2_args() -> String {
-    let mut args = vec![
-        "--autoplay-policy=no-user-gesture-required".to_string(),
-        "--disable-features=OptimizationHints,MediaRouter,CalculateNativeWinOcclusion,InterestFeedContentSuggestions,BackForwardCache".to_string(),
-        "--enable-features=TrimOnMemoryPressure".to_string(),
-        "--js-flags=\"--expose-gc --max-old-space-size=512\"".to_string(),
-        "--disk-cache-size=67108864".to_string(),
-        "--media-cache-size=67108864".to_string(),
-        "--force-webrtc-ip-handling-policy=disable_non_proxied_udp".to_string(),
-    ];
-
+fn setup_linux_proxy_env() {
+    // WebKitGTK honours standard proxy env vars: route traffic through the local hot-swappable relay,
+    // but keep loopback and the app protocol host direct.
     if let Some(relay_port) = proxy_relay::ensure_started() {
-        args.push(format!("--proxy-server=http://127.0.0.1:{}", relay_port));
-        args.push("--proxy-bypass-list=app.localhost;localhost;127.0.0.1".to_string());
+        let proxy_url = format!("http://127.0.0.1:{}", relay_port);
+        for key in ["HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy"] {
+            std::env::set_var(key, &proxy_url);
+        }
+        for key in ["NO_PROXY", "no_proxy"] {
+            std::env::set_var(key, "localhost,127.0.0.1,app.localhost");
+        }
     }
     let _ = tg_proxy_bridge::ensure_started();
-
-    args.join(" ")
 }
 
 fn is_allowed_window_navigation(label: &str, url: &tauri::Url) -> bool {
@@ -507,9 +502,7 @@ pub fn run() {
 
     tray_notif::ensure_windows_aumid();
 
-    // Стабильные флаги WebView2 с поддержкой сборки мусора и локальным горяче-переключаемым ретранслятором прокси
-    let webview_args = build_webview2_args();
-    std::env::set_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", &webview_args);
+    setup_linux_proxy_env();
 
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
@@ -610,6 +603,8 @@ pub fn run() {
             commands::transcriber_clear_all,
         ])
         .setup(|app| {
+            settings::init_resource_dir(app.path().resource_dir().ok());
+            settings::seed_defaults_if_missing();
             let _ = tray_notif::setup_tray(app.handle());
 
             let main_url: tauri::Url = "app://localhost/index.html"
