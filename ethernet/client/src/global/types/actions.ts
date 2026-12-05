@@ -578,6 +578,7 @@ export interface ActionPayloads {
     threadId?: ThreadId;
     maxId: number;
   } & WithTabId;
+  forceMarkAllChatsRead?: WithTabId;
   markMessagesRead: {
     chatId: string;
     messageIds: number[];

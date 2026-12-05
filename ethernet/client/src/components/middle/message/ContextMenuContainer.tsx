@@ -1051,7 +1051,8 @@ export default memo(withGlobal<OwnProps>(
     const canAppendTodoList = message.content.todo?.todo.othersCanAppend
       && message.content.todo?.todo.items?.length < todoItemsMax;
 
-    const canMarkRead = !isLocal && !isScheduled && !isInSavedMessages;
+    const canMarkRead = isGhostActionBlocked('readMessages', global.currentUserId)
+      && !isLocal && !isScheduled && !isInSavedMessages;
 
     return {
       chat,

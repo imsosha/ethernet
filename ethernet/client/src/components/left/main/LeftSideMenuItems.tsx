@@ -26,6 +26,7 @@ import { selectTabState, selectTheme, selectUser } from '../../../global/selecto
 import { selectPremiumLimit } from '../../../global/selectors/limits';
 import { selectSharedSettings } from '../../../global/selectors/sharedState';
 import { IS_MULTIACCOUNT_SUPPORTED, IS_TAURI } from '../../../util/browser/globalEnvironment';
+import { getEthernetString } from '../../../util/ethernetLang';
 import { getPromptInstall } from '../../../util/installPrompt';
 import { switchPermanentWebVersion } from '../../../util/permanentWebVersion';
 import { getSystemTheme } from '../../../util/systemTheme';
@@ -80,6 +81,7 @@ const LeftSideMenuItems = ({
     openUrl,
     openChatWithInfo,
     openSettingsScreen,
+    forceMarkAllChatsRead,
   } = getActions();
   const lang = useLang();
 
@@ -91,6 +93,10 @@ const LeftSideMenuItems = ({
 
   const handleSelectMyProfile = useLastCallback(() => {
     openSettingsScreen({ screen: SettingsScreens.EditProfile });
+  });
+
+  const handleReadOnServer = useLastCallback(() => {
+    forceMarkAllChatsRead();
   });
 
   const handleSelectSaved = useLastCallback(() => {
@@ -130,6 +136,12 @@ const LeftSideMenuItems = ({
         onClick={handleSelectMyProfile}
       >
         {lang('MenuMyProfile')}
+      </MenuItem>
+      <MenuItem
+        icon="readchats"
+        onClick={handleReadOnServer}
+      >
+        {getEthernetString(lang, 'EthernetReadOnServer')}
       </MenuItem>
       <MenuItem
         icon="saved-messages"

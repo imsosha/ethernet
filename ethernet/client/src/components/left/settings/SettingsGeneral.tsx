@@ -4,7 +4,7 @@ import {
 import { getActions, withGlobal } from '../../../global';
 
 import type { SharedSettings } from '../../../global/types';
-import type { ThemeKey, TimeFormat } from '../../../types';
+import type { TimeFormat } from '../../../types';
 import { SettingsScreens } from '../../../types';
 import type { IRadioOption } from '../../ui/RadioGroup';
 
@@ -12,7 +12,7 @@ import { selectSharedSettings } from '../../../global/selectors/sharedState';
 import {
   IS_ANDROID, IS_IOS, IS_MAC_OS,
 } from '../../../util/browser/windowEnvironment';
-import { getSystemTheme } from '../../../util/systemTheme';
+import { getEthernetString } from '../../../util/ethernetLang';
 
 import useAppLayout from '../../../hooks/useAppLayout';
 import useHistoryBack from '../../../hooks/useHistoryBack';
@@ -20,11 +20,14 @@ import useLang from '../../../hooks/useLang';
 import useLastCallback from '../../../hooks/useLastCallback';
 import useOldLang from '../../../hooks/useOldLang';
 
+import themeIconSvg from '../../../assets/ethernet-icons/theme-icon-colored.svg?raw';
+
 import Island, { IslandTitle } from '../../gili/layout/Island';
 import Checkbox from '../../ui/Checkbox';
 import ListItem from '../../ui/ListItem';
 import RadioGroup from '../../ui/RadioGroup';
 import RangeSlider from '../../ui/RangeSlider';
+import EthernetColoredIcon from './EthernetColoredIcon';
 
 type OwnProps = {
   isActive?: boolean;
@@ -36,9 +39,7 @@ type StateProps =
     'messageTextSize' |
     'messageSendKeyCombo' |
     'shouldReplaceTextShortcuts' |
-    'timeFormat' |
-    'theme' |
-    'shouldUseSystemTheme'
+    'timeFormat'
   )>;
 
 const SettingsGeneral = ({
@@ -47,8 +48,6 @@ const SettingsGeneral = ({
   messageSendKeyCombo,
   shouldReplaceTextShortcuts,
   timeFormat,
-  theme,
-  shouldUseSystemTheme,
   onReset,
 }: OwnProps & StateProps) => {
   const {
@@ -68,17 +67,6 @@ const SettingsGeneral = ({
   }, {
     label: lang('SettingsTimeFormat24'),
     value: '24h',
-  }];
-
-  const appearanceThemeOptions: IRadioOption[] = [{
-    label: lang('EmptyChatAppearanceLight'),
-    value: 'light',
-  }, {
-    label: lang('EmptyChatAppearanceDark'),
-    value: 'dark',
-  }, {
-    label: lang('EmptyChatAppearanceSystem'),
-    value: 'auto',
   }];
 
   const keyboardSendOptions = !isMobileDevice ? [
@@ -101,13 +89,6 @@ const SettingsGeneral = ({
     setSharedSettingOption({ messageTextSize: newSize });
   }, []);
 
-  const handleAppearanceThemeChange = useCallback((value: string) => {
-    const newTheme = value === 'auto' ? getSystemTheme() : value as ThemeKey;
-
-    setSharedSettingOption({ theme: newTheme });
-    setSharedSettingOption({ shouldUseSystemTheme: value === 'auto' });
-  }, []);
-
   const handleTimeFormatChange = useCallback((newTimeFormat: string) => {
     setSharedSettingOption({ timeFormat: newTimeFormat as TimeFormat });
     setSharedSettingOption({ wasTimeFormatSetManually: true });
@@ -126,6 +107,11 @@ const SettingsGeneral = ({
     openSettingsScreen({ screen: SettingsScreens.GeneralChatBackground });
   });
 
+  const handleOpenEthernetThemes = useLastCallback(() => {
+    (window as any).__ethernetThemesReturnToGeneral = true;
+    openSettingsScreen({ screen: SettingsScreens.EthernetThemes });
+  });
+
   useHistoryBack({
     isActive,
     onBack: onReset,
@@ -133,6 +119,18 @@ const SettingsGeneral = ({
 
   return (
     <div className="settings-content custom-scroll">
+      <Island>
+        <ListItem
+          leftElement={<EthernetColoredIcon svg={themeIconSvg} color="rgb(79, 189, 71)" />}
+          multiline
+          narrow
+          onClick={handleOpenEthernetThemes}
+        >
+          <span className="title">{getEthernetString(lang, 'EthernetThemesLinkTitle')}</span>
+          <span className="subtitle">{getEthernetString(lang, 'EthernetThemesLinkDesc')}</span>
+        </ListItem>
+      </Island>
+
       <IslandTitle dir={lang.isRtl ? 'rtl' : undefined}>{lang('Settings')}</IslandTitle>
       <Island>
         <RangeSlider
@@ -148,16 +146,6 @@ const SettingsGeneral = ({
         >
           {oldLang('ChatBackground')}
         </ListItem>
-      </Island>
-
-      <IslandTitle dir={lang.isRtl ? 'rtl' : undefined}>{lang('Theme')}</IslandTitle>
-      <Island>
-        <RadioGroup
-          name="theme"
-          options={appearanceThemeOptions}
-          selected={shouldUseSystemTheme ? 'auto' : theme}
-          onChange={handleAppearanceThemeChange}
-        />
       </Island>
 
       <IslandTitle dir={lang.isRtl ? 'rtl' : undefined}>{lang('SettingsTimeFormat')}</IslandTitle>
@@ -194,8 +182,6 @@ const SettingsGeneral = ({
 export default memo(withGlobal<OwnProps>(
   (global): Complete<StateProps> => {
     const {
-      theme,
-      shouldUseSystemTheme,
       messageSendKeyCombo,
       shouldReplaceTextShortcuts,
       messageTextSize,
@@ -207,8 +193,6 @@ export default memo(withGlobal<OwnProps>(
       shouldReplaceTextShortcuts,
       messageTextSize,
       timeFormat,
-      theme,
-      shouldUseSystemTheme,
     };
   },
 )(SettingsGeneral));

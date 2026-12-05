@@ -1249,7 +1249,12 @@ mod win_badge_gdi {
         0
     }
 
-    pub fn render_sf_rounded_circle_badge(text: &str, size: usize) -> Option<Vec<u8>> {
+    pub fn render_sf_rounded_circle_badge(
+        text: &str,
+        size: usize,
+        bg_color: (u8, u8, u8),
+        fg_color: (u8, u8, u8),
+    ) -> Option<Vec<u8>> {
         let w = size.clamp(16, 64);
         let ss = w * 4;
 
@@ -1286,62 +1291,139 @@ mod win_badge_gdi {
             SetBkMode(hdc, TRANSPARENT);
             SetTextColor(hdc, 0x00FFFFFF);
 
-            let char_count = text.chars().count();
-            let mut font_h = match char_count {
-                1 => (ss as f32 * 0.72).round() as i32,
-                2 => (ss as f32 * 0.56).round() as i32,
-                _ => (ss as f32 * 0.42).round() as i32,
-            };
-
-            let text_w = crate::tray_notif::to_wide_null(text);
-            let mut hfont = pick_rounded_font(hdc, font_h);
-            if hfont == 0 {
-                SelectObject(hdc, prev_bmp);
-                DeleteObject(hbmp);
-                DeleteDC(hdc);
-                return None;
-            }
-
-            let prev_font = SelectObject(hdc, hfont);
-            let mut calc_rect = RECT {
-                left: 0,
-                top: 0,
-                right: ss as i32,
-                bottom: ss as i32,
-            };
-            DrawTextW(
-                hdc,
-                text_w.as_ptr(),
-                -1,
-                &mut calc_rect,
-                DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX,
-            );
-            let measured_w = (calc_rect.right - calc_rect.left).max(1);
             let max_allowed_w = ((ss as f32) * 0.76).round() as i32;
-            if measured_w > max_allowed_w && max_allowed_w > 4 {
-                font_h = ((font_h as f32) * (max_allowed_w as f32 / measured_w as f32)).floor() as i32;
-                let resized = pick_rounded_font(hdc, font_h);
-                if resized != 0 {
-                    SelectObject(hdc, resized);
-                    DeleteObject(hfont);
-                    hfont = resized;
-                }
-            }
 
-            let mut draw_rect = RECT {
-                left: 0,
-                top: 0,
-                right: ss as i32,
-                bottom: ss as i32,
-            };
-            DrawTextW(
-                hdc,
-                text_w.as_ptr(),
-                -1,
-                &mut draw_rect,
-                DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX,
-            );
-            GdiFlush();
+            if text == "9+" {
+                let mut main_h = (ss as f32 * 0.62).round() as i32;
+                let mut plus_h = (main_h as f32 * 0.60).round().max(4.0) as i32;
+
+                let mut hfont_main = pick_rounded_font(hdc, main_h);
+                let mut hfont_plus = pick_rounded_font(hdc, plus_h);
+                if hfont_main == 0 || hfont_plus == 0 {
+                    if hfont_main != 0 { DeleteObject(hfont_main); }
+                    if hfont_plus != 0 { DeleteObject(hfont_plus); }
+                    SelectObject(hdc, prev_bmp);
+                    DeleteObject(hbmp);
+                    DeleteDC(hdc);
+                    return None;
+                }
+
+                let nine_w = crate::tray_notif::to_wide_null("9");
+                let plus_w = crate::tray_notif::to_wide_null("+");
+
+                let measure = |hfont: isize, wtxt: &[u16]| -> (i32, i32) {
+                    SelectObject(hdc, hfont);
+                    let mut r = RECT { left: 0, top: 0, right: ss as i32, bottom: ss as i32 };
+                    DrawTextW(hdc, wtxt.as_ptr(), -1, &mut r, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
+                    ((r.right - r.left).max(1), (r.bottom - r.top).max(1))
+                };
+
+                let (mut w9, mut h9) = measure(hfont_main, &nine_w);
+                let (mut wp, mut hp) = measure(hfont_plus, &plus_w);
+                let overlap = (ss as f32 * 0.03).round() as i32;
+                let mut total_w = (w9 + wp - overlap).max(1);
+
+                if total_w > max_allowed_w && max_allowed_w > 4 {
+                    let scale = max_allowed_w as f32 / total_w as f32;
+                    main_h = ((main_h as f32) * scale).floor().max(4.0) as i32;
+                    plus_h = ((plus_h as f32) * scale).floor().max(4.0) as i32;
+                    let new_main = pick_rounded_font(hdc, main_h);
+                    let new_plus = pick_rounded_font(hdc, plus_h);
+                    if new_main != 0 && new_plus != 0 {
+                        DeleteObject(hfont_main);
+                        DeleteObject(hfont_plus);
+                        hfont_main = new_main;
+                        hfont_plus = new_plus;
+                        let m9 = measure(hfont_main, &nine_w);
+                        let mp = measure(hfont_plus, &plus_w);
+                        w9 = m9.0;
+                        h9 = m9.1;
+                        wp = mp.0;
+                        hp = mp.1;
+                        total_w = (w9 + wp - overlap).max(1);
+                    } else {
+                        if new_main != 0 { DeleteObject(new_main); }
+                        if new_plus != 0 { DeleteObject(new_plus); }
+                    }
+                }
+
+                let start_x = ((ss as i32) - total_w) / 2;
+                let y9 = ((ss as i32) - h9) / 2;
+                let yp = ((ss as i32) - hp) / 2 - (main_h / 12);
+
+                let prev_font = SelectObject(hdc, hfont_main);
+                let mut r9 = RECT { left: start_x, top: y9, right: start_x + w9, bottom: y9 + h9 };
+                DrawTextW(hdc, nine_w.as_ptr(), -1, &mut r9, DT_SINGLELINE | DT_NOPREFIX);
+
+                SelectObject(hdc, hfont_plus);
+                let xp = start_x + w9 - overlap;
+                let mut rp = RECT { left: xp, top: yp, right: xp + wp, bottom: yp + hp };
+                DrawTextW(hdc, plus_w.as_ptr(), -1, &mut rp, DT_SINGLELINE | DT_NOPREFIX);
+                GdiFlush();
+
+                SelectObject(hdc, prev_font);
+                DeleteObject(hfont_main);
+                DeleteObject(hfont_plus);
+            } else {
+                let char_count = text.chars().count();
+                let mut font_h = match char_count {
+                    1 => (ss as f32 * 0.72).round() as i32,
+                    2 => (ss as f32 * 0.56).round() as i32,
+                    _ => (ss as f32 * 0.42).round() as i32,
+                };
+
+                let text_w = crate::tray_notif::to_wide_null(text);
+                let mut hfont = pick_rounded_font(hdc, font_h);
+                if hfont == 0 {
+                    SelectObject(hdc, prev_bmp);
+                    DeleteObject(hbmp);
+                    DeleteDC(hdc);
+                    return None;
+                }
+
+                let prev_font = SelectObject(hdc, hfont);
+                let mut calc_rect = RECT {
+                    left: 0,
+                    top: 0,
+                    right: ss as i32,
+                    bottom: ss as i32,
+                };
+                DrawTextW(
+                    hdc,
+                    text_w.as_ptr(),
+                    -1,
+                    &mut calc_rect,
+                    DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX,
+                );
+                let measured_w = (calc_rect.right - calc_rect.left).max(1);
+                if measured_w > max_allowed_w && max_allowed_w > 4 {
+                    font_h = ((font_h as f32) * (max_allowed_w as f32 / measured_w as f32)).floor() as i32;
+                    let resized = pick_rounded_font(hdc, font_h);
+                    if resized != 0 {
+                        SelectObject(hdc, resized);
+                        DeleteObject(hfont);
+                        hfont = resized;
+                    }
+                }
+
+                let mut draw_rect = RECT {
+                    left: 0,
+                    top: 0,
+                    right: ss as i32,
+                    bottom: ss as i32,
+                };
+                DrawTextW(
+                    hdc,
+                    text_w.as_ptr(),
+                    -1,
+                    &mut draw_rect,
+                    DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX,
+                );
+                GdiFlush();
+
+                SelectObject(hdc, prev_font);
+                DeleteObject(hfont);
+            }
 
             let dib = std::slice::from_raw_parts(bits_ptr as *const u8, ss_bytes);
             let mut text_mask = vec![0.0f32; ss * ss];
@@ -1363,8 +1445,6 @@ mod win_badge_gdi {
                 }
             }
 
-            SelectObject(hdc, prev_font);
-            DeleteObject(hfont);
             SelectObject(hdc, prev_bmp);
             DeleteObject(hbmp);
             DeleteDC(hdc);
@@ -1409,11 +1489,11 @@ mod win_badge_gdi {
                     let fg_raw = (text_sum / 16.0).clamp(0.0, 1.0);
                     let fg = if fg_raw > 0.01 { fg_raw.powf(0.85).clamp(0.0, 1.0) } else { 0.0 };
 
-                    // Vibrant iOS red (#FF3B30) circle with crisp pure white (#FFFFFF) SF Pro Rounded digits
+                    // Theme accent circle with theme text color
                     let idx = (y * w + x) * 4;
-                    rgba[idx] = 255;
-                    rgba[idx + 1] = (59.0 + (255.0 - 59.0) * fg).round().clamp(0.0, 255.0) as u8;
-                    rgba[idx + 2] = (48.0 + (255.0 - 48.0) * fg).round().clamp(0.0, 255.0) as u8;
+                    rgba[idx] = (bg_color.0 as f32 + (fg_color.0 as f32 - bg_color.0 as f32) * fg).round().clamp(0.0, 255.0) as u8;
+                    rgba[idx + 1] = (bg_color.1 as f32 + (fg_color.1 as f32 - bg_color.1 as f32) * fg).round().clamp(0.0, 255.0) as u8;
+                    rgba[idx + 2] = (bg_color.2 as f32 + (fg_color.2 as f32 - bg_color.2 as f32) * fg).round().clamp(0.0, 255.0) as u8;
                     rgba[idx + 3] = (circle_a * 255.0).round().clamp(0.0, 255.0) as u8;
                 }
             }
@@ -1423,23 +1503,71 @@ mod win_badge_gdi {
     }
 }
 
+fn parse_css_color(raw: &str) -> Option<(u8, u8, u8)> {
+    let s = raw.trim();
+    if let Some(hex) = s.strip_prefix('#') {
+        if hex.len() == 6 {
+            let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
+            let g = u8::from_str_radix(&hex[2..4], 16).ok()?;
+            let b = u8::from_str_radix(&hex[4..6], 16).ok()?;
+            return Some((r, g, b));
+        }
+        if hex.len() == 3 {
+            let r = u8::from_str_radix(&hex[0..1], 16).ok()? * 17;
+            let g = u8::from_str_radix(&hex[1..2], 16).ok()? * 17;
+            let b = u8::from_str_radix(&hex[2..3], 16).ok()? * 17;
+            return Some((r, g, b));
+        }
+    }
+    if let Some(inner) = s.strip_prefix("rgb(").and_then(|v| v.strip_suffix(')')) {
+        let parts: Vec<&str> = inner.split(',').map(|p| p.trim()).collect();
+        if parts.len() == 3 {
+            let r = parts[0].parse::<u8>().ok()?;
+            let g = parts[1].parse::<u8>().ok()?;
+            let b = parts[2].parse::<u8>().ok()?;
+            return Some((r, g, b));
+        }
+    }
+    None
+}
+
+fn get_badge_colors() -> ((u8, u8, u8), (u8, u8, u8)) {
+    let s = crate::settings::read_settings();
+    let colors = s.get("mod").and_then(|m| m.get("colors")).and_then(|c| c.as_object());
+
+    let bg = colors
+        .and_then(|c| c.get("--color-primary").or_else(|| c.get("--color-active")))
+        .and_then(|v| v.as_str())
+        .and_then(parse_css_color)
+        .unwrap_or((230, 92, 152)); // default eth #e65c98
+
+    let fg = colors
+        .and_then(|c| c.get("--color-text"))
+        .and_then(|v| v.as_str())
+        .and_then(parse_css_color)
+        .unwrap_or((231, 231, 231)); // default eth #e7e7e7
+
+    (bg, fg)
+}
+
 pub fn render_badge_rgba_sized(count: u32, size: usize) -> Vec<u8> {
     let w = size.clamp(16, 64);
-    let text = if count > 99 {
-        "99+".to_string()
+    let text = if count > 9 {
+        "9+".to_string()
     } else {
         count.to_string()
     };
+    let (bg_color, fg_color) = get_badge_colors();
 
     #[cfg(target_os = "windows")]
     {
-        if let Some(rgba) = win_badge_gdi::render_sf_rounded_circle_badge(&text, w) {
+        if let Some(rgba) = win_badge_gdi::render_sf_rounded_circle_badge(&text, w, bg_color, fg_color) {
             return rgba;
         }
         vec![0u8; w * w * 4]
     }
 
-    // Fallback when running on non-Windows: red circle + crisp white digits
+    // Fallback when running on non-Windows: theme accent circle + theme text color
     #[cfg(not(target_os = "windows"))]
     {
         let mut rgba = vec![0u8; w * w * 4];
@@ -1452,9 +1580,9 @@ pub fn render_badge_rgba_sized(count: u32, size: usize) -> Vec<u8> {
                 let ca = (radius + 0.5 - (dx * dx + dy * dy).sqrt()).clamp(0.0, 1.0);
                 if ca > 0.01 {
                     let idx = (y * w + x) * 4;
-                    rgba[idx] = 255;
-                    rgba[idx + 1] = 59;
-                    rgba[idx + 2] = 48;
+                    rgba[idx] = bg_color.0;
+                    rgba[idx + 1] = bg_color.1;
+                    rgba[idx + 2] = bg_color.2;
                     rgba[idx + 3] = (ca * 255.0).round().clamp(0.0, 255.0) as u8;
                 }
             }
@@ -1481,9 +1609,9 @@ pub fn render_badge_rgba_sized(count: u32, size: usize) -> Vec<u8> {
                                 let py = start_y + row * scale + sy;
                                 if px < w && py < w {
                                     let idx = (py * w + px) * 4;
-                                    rgba[idx] = 255;
-                                    rgba[idx + 1] = 255;
-                                    rgba[idx + 2] = 255;
+                                    rgba[idx] = fg_color.0;
+                                    rgba[idx + 1] = fg_color.1;
+                                    rgba[idx + 2] = fg_color.2;
                                     rgba[idx + 3] = 255;
                                 }
                             }

@@ -191,6 +191,16 @@ fn write_window_bounds(
                 if let Some(b) = obj.get_mut("windowBounds").and_then(|v| v.as_object_mut()) {
                     b.insert("isMaximized".to_string(), serde_json::json!(true));
                     let _ = settings::write_settings(&s);
+                } else {
+                    let (x, y) = pos.map(|p| (p.x, p.y)).unwrap_or((100, 100));
+                    obj.insert("windowBounds".to_string(), serde_json::json!({
+                        "x": x,
+                        "y": y,
+                        "width": 1280,
+                        "height": 832,
+                        "isMaximized": true
+                    }));
+                    let _ = settings::write_settings(&s);
                 }
             } else if let (Some(pos), Some(size)) = (pos, size) {
                 if is_valid_window_bounds(pos.x, pos.y, size.width, size.height) {
@@ -217,6 +227,23 @@ pub(crate) fn save_current_bounds(window: &tauri::Window) {
         window.outer_position().ok(),
         window.inner_size().ok(),
     );
+}
+
+fn save_current_bounds_throttled(window: &tauri::Window) {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    static LAST_SAVE_MS: AtomicU64 = AtomicU64::new(0);
+    let now_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+    let prev = LAST_SAVE_MS.load(Ordering::Relaxed);
+    if now_ms.saturating_sub(prev) < 250 {
+        return;
+    }
+    LAST_SAVE_MS.store(now_ms, Ordering::Relaxed);
+    save_current_bounds(window);
 }
 
 pub(crate) fn save_main_window_bounds(app: &tauri::AppHandle) {
@@ -653,8 +680,15 @@ pub fn run() {
                         if is_min {
                             #[cfg(target_os = "windows")]
                             win_mem::trim_all_processes();
+                        } else {
+                            save_current_bounds_throttled(window);
                         }
+                    } else {
+                        save_current_bounds_throttled(window);
                     }
+                }
+                tauri::WindowEvent::Moved(_) if window.label() == "main" => {
+                    save_current_bounds_throttled(window);
                 }
                 tauri::WindowEvent::Focused(false) if window.label() == "main" => {
                     save_current_bounds(window);

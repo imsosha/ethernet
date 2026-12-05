@@ -242,6 +242,12 @@ const Settings: FC<OwnProps> = ({
       return;
     }
 
+    if (currentScreen === SettingsScreens.EthernetThemes && (window as any).__ethernetThemesReturnToGeneral) {
+      (window as any).__ethernetThemesReturnToGeneral = false;
+      openSettingsScreen({ screen: SettingsScreens.General });
+      return;
+    }
+
     if (
       currentScreen === SettingsScreens.EthernetThemes
       || currentScreen === SettingsScreens.EthernetPlugins

@@ -10,6 +10,8 @@ export const ETHERNET_LANG_DICTIONARY: Record<string, { ru: string; en: string }
   EthernetNetworkDesc: { ru: 'Прокси, соединение и ускорение', en: 'Proxy, connection and acceleration' },
   EthernetThemes: { ru: 'Темы', en: 'Themes' },
   EthernetThemesDesc: { ru: 'Пользовательские стили, редактор CSS', en: 'Custom styles, CSS editor' },
+  EthernetThemesLinkTitle: { ru: 'Темы оформления Ethernet', en: 'Ethernet Themes' },
+  EthernetThemesLinkDesc: { ru: 'Открыть настройки тем мода (стили, цвета, CSS)', en: 'Open mod theme settings (styles, colors, CSS)' },
   EthernetThemesHint: { ru: 'Нажмите на тему, чтобы применить её. Темы переопределяют CSS-переменные клиента.', en: 'Click a theme to apply it. Themes override CSS variables of the client.' },
   EthernetThemeActive: { ru: 'Активная', en: 'Active' },
   EthernetImportCssFile: { ru: 'Импортировать .eth...', en: 'Import .eth...' },
@@ -309,9 +311,11 @@ export const ETHERNET_LANG_DICTIONARY: Record<string, { ru: string; en: string }
   EthernetCopyMd: { ru: 'Скопировать .MD', en: 'Copy .MD' },
   EthernetCopied: { ru: 'Скопировано в буфер обмена!', en: 'Copied to clipboard!' },
   EthernetMarkAsRead: { ru: 'Прочитать', en: 'Mark as read' },
+  EthernetReadOnServer: { ru: 'Прочитать на сервере', en: 'Read On Server' },
+  EthernetReadOnServerDone: { ru: 'Все чаты помечены как прочитанные', en: 'All chats marked as read' },
 
   // General Settings without Wallpaper
-  SettingsGeneralDescNoWallpaper: { ru: 'Фон чата, темы, клавиатура', en: 'Chat background, themes, keyboard' },
+  SettingsGeneralDescNoWallpaper: { ru: 'Фон чата, размер текста, клавиатура', en: 'Chat background, text size, keyboard' },
 
   // Profile Open Mode
   EthernetProfileOpenMode: { ru: 'Режим открытия профиля', en: 'Profile opening mode' },

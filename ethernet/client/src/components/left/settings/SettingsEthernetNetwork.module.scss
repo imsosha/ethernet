@@ -64,6 +64,7 @@
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
+  padding: 0 0.5rem 0.5rem;
 }
 
 .proxyItem {
@@ -137,7 +138,7 @@
 }
 
 .tunnelNotice {
-  margin: 0.25rem 0 0.75rem;
+  margin: 0.25rem 1rem 0.75rem;
   padding: 0.5rem 0.75rem;
   border-radius: var(--border-radius-ui, 0.5rem);
   background-color: color-mix(in srgb, var(--color-primary) 10%, transparent);
@@ -150,7 +151,7 @@
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.125rem 0.75rem 0.625rem;
+  padding: 0;
 }
 
 .bypassEdgeInput {
@@ -213,7 +214,7 @@
 }
 
 .bypassHint {
-  padding: 0 0.875rem 0.625rem;
+  padding: 0 1rem 0.75rem;
   font-size: 0.75rem;
   color: var(--color-text-secondary);
   line-height: 1.35;
@@ -338,8 +339,8 @@
 }
 
 .addProxyBtn {
-  width: 100%;
-  margin-top: 0.75rem;
+  width: calc(100% - 1rem);
+  margin: 0.25rem 0.5rem 0.5rem;
   padding: 0.75rem;
   border-radius: var(--border-radius-buttons, 0.75rem);
   background-color: var(--color-primary);

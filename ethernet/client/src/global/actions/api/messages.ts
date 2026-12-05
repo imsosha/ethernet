@@ -1757,6 +1757,62 @@ addActionHandler('forceMarkMessageListRead', (global, actions, payload): ActionR
   return global;
 });
 
+addActionHandler('forceMarkAllChatsRead', (global, actions, payload): ActionReturnType => {
+  const { tabId = getCurrentTabId() } = payload || {};
+  const chats = Object.values(global.chats.byId);
+  let markedCount = 0;
+
+  for (const chat of chats) {
+    if (!chat || getIsSavedDialog(chat.id, MAIN_THREAD_ID, global.currentUserId)) {
+      continue;
+    }
+
+    const readState = selectThreadReadState(global, chat.id, MAIN_THREAD_ID);
+    const hasUnread = Boolean(
+      readState?.unreadCount
+      || readState?.hasUnreadMark
+      || readState?.unreadMentionsCount
+      || readState?.unreadReactionsCount
+      || readState?.unreadPollVotesCount,
+    );
+    if (!hasUnread) {
+      continue;
+    }
+
+    markedCount += 1;
+    void callApi('markMessageListRead', {
+      chat,
+      threadId: MAIN_THREAD_ID,
+      maxId: 0,
+      force: true,
+    } as any);
+
+    if (readState?.hasUnreadMark) {
+      void callApi('toggleDialogUnread', {
+        chat,
+        hasUnreadMark: undefined,
+      });
+    }
+
+    actions.readAllMentions({ chatId: chat.id });
+    actions.readAllReactions({ chatId: chat.id });
+    actions.readAllPollVotes({ chatId: chat.id });
+
+    global = replaceThreadReadStateParam(global, chat.id, MAIN_THREAD_ID, 'unreadCount', 0);
+    global = replaceThreadReadStateParam(global, chat.id, MAIN_THREAD_ID, 'hasUnreadMark', undefined);
+    global = replaceThreadReadStateParam(global, chat.id, MAIN_THREAD_ID, 'unreadMentionsCount', 0);
+    global = replaceThreadReadStateParam(global, chat.id, MAIN_THREAD_ID, 'unreadReactionsCount', 0);
+    global = replaceThreadReadStateParam(global, chat.id, MAIN_THREAD_ID, 'unreadPollVotesCount', 0);
+  }
+
+  actions.showNotification({
+    message: markedCount > 0 ? 'Все чаты помечены как прочитанные' : 'Нет непрочитанных чатов',
+    tabId,
+  });
+
+  return global;
+});
+
 addActionHandler('markMessagesRead', (global, actions, payload): ActionReturnType => {
   if (isGhostActionBlocked('readMessages', global.currentUserId)) return;
   const { chatId, messageIds } = payload;

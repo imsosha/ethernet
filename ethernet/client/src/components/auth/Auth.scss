@@ -269,10 +269,7 @@
   z-index: 100;
   top: 1rem;
   right: 1rem;
-
-  color: var(--color-text, #e7e7e7);
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: none;
 
   body.is-tauri & {
     top: calc(var(--ethernet-titlebar-height, 26px) + 0.75rem);
@@ -287,6 +284,13 @@
 
   .modal-content {
     padding: 0 1rem 1rem;
+  }
+
+  .settings-content {
+    height: auto;
+    padding: 0;
+    overflow-y: visible;
+    background-color: transparent;
   }
 }
 

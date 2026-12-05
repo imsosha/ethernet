@@ -111,7 +111,7 @@ const Auth = ({
       <Button
         size="smaller"
         round
-        color="translucent"
+        color="primary"
         className="auth-network-btn"
         iconName="settings-filled"
         ariaLabel={getEthernetString(lang, 'EthernetNetwork')}
