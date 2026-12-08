@@ -464,7 +464,8 @@ fn is_allowed_window_navigation(label: &str, url: &tauri::Url) -> bool {
         return false;
     }
 
-    let path = url.path();
+    let raw_path = url.path();
+    let path = protocol::strip_session_path_prefix(raw_path).unwrap_or(raw_path);
     match label {
         "main" => path == "/" || path == "/index.html",
         "notifications" => path == "/ethernet/notifications.html" || path == "/hermes/notifications.html",

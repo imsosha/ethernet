@@ -2,11 +2,75 @@
 // Provides window.ethernetDesktop and window.hermesDesktop compatible with Ethernet Web Z
 
 (function () {
-  try {
-    if (window.location.search && window.location.search.indexOf('__eth_auth=') !== -1) {
-      window.history.replaceState(null, '', window.location.pathname + window.location.hash);
+  const ethBasePrefix =
+    (window.location.pathname.match(/^(\/__eth\/[0-9a-f]{64})(?:\/|$)/i) || [])[1] || '';
+
+  if (typeof window.fetch === 'function') {
+    const origFetch = window.fetch.bind(window);
+    const sendDebugLog = (msg) => {
+      try {
+        origFetch(`${ethBasePrefix}/ethernet/debug-log`, {
+          method: 'POST',
+          body: String(msg || '').slice(0, 900),
+        }).catch(() => {});
+      } catch {}
+    };
+
+    window.fetch = function (input, init) {
+      if (ethBasePrefix) {
+        if (typeof input === 'string') {
+          if (
+            (input.startsWith('/ethernet/') || input.startsWith('/hermes/')) &&
+            !input.startsWith(ethBasePrefix)
+          ) {
+            input = ethBasePrefix + input;
+          }
+        } else if (input instanceof URL) {
+          if (
+            input.origin === window.location.origin &&
+            (input.pathname.startsWith('/ethernet/') || input.pathname.startsWith('/hermes/')) &&
+            !input.pathname.startsWith(ethBasePrefix)
+          ) {
+            const next = new URL(input.toString());
+            next.pathname = ethBasePrefix + next.pathname;
+            input = next;
+          }
+        }
+      }
+      return origFetch.call(this, input, init);
+    };
+
+    window.addEventListener('error', (e) => {
+      sendDebugLog(`window.error: ${e.message || 'unknown'} @ ${e.filename || ''}:${e.lineno || 0}`);
+    });
+    window.addEventListener('unhandledrejection', (e) => {
+      const reason = e.reason && e.reason.message ? e.reason.message : String(e.reason || 'unknown');
+      sendDebugLog(`unhandledrejection: ${reason}`);
+    });
+    if (typeof console !== 'undefined' && typeof console.error === 'function') {
+      const origErr = console.error.bind(console);
+      console.error = function (...args) {
+        try {
+          sendDebugLog(`console.error: ${args.map((a) => (a && a.message) || String(a)).join(' ')}`);
+        } catch {}
+        return origErr(...args);
+      };
     }
-  } catch {}
+    setTimeout(() => {
+      try {
+        const root = document.getElementById('root');
+        const splash = !!document.getElementById('ethernet-splash-instant');
+        const shownPath = window.location.pathname.startsWith('/__eth/')
+          ? '/__eth/<token>'
+          : window.location.pathname;
+        sendDebugLog(
+          `diag: compat=${window.isCompatTestPassed} rootChildren=${root ? root.children.length : -1} splash=${splash} tauri=${typeof window.__TAURI_INTERNALS__} path=${shownPath}`
+        );
+      } catch (e) {
+        sendDebugLog(`diag_err: ${e && e.message}`);
+      }
+    }, 3000);
+  }
   if (window.__ethernetDesktopBridgeInstalled) return;
   window.__ethernetDesktopBridgeInstalled = true;
 

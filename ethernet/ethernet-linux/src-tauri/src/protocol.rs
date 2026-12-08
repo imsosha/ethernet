@@ -53,10 +53,36 @@ pub fn app_bootstrap_url(path: &str) -> String {
         format!("/{}", path)
     };
     if let (Some(port), Some(token)) = (http_server_port(), LOCAL_SESSION_TOKEN.get()) {
-        format!("http://127.0.0.1:{}{}?__eth_auth={}", port, clean, token)
+        format!("http://127.0.0.1:{}/__eth/{}{}", port, token, clean)
     } else {
         format!("app://localhost{}", clean)
     }
+}
+
+fn strip_token_prefix<'a>(raw_target: &'a str, expected_token: &str) -> Option<&'a str> {
+    let rest = raw_target.strip_prefix("/__eth/")?;
+    let (cand_token, _) = rest.split_once('/')?;
+    if constant_time_eq(cand_token.as_bytes(), expected_token.as_bytes()) {
+        Some(&rest[cand_token.len()..])
+    } else {
+        None
+    }
+}
+
+pub fn strip_session_path_prefix(path: &str) -> Option<&str> {
+    let token = LOCAL_SESSION_TOKEN.get()?;
+    strip_token_prefix(path, token)
+}
+
+fn sanitize_log_path(raw_target: &str) -> String {
+    let path_only = raw_target.split('?').next().unwrap_or(raw_target);
+    if let Some(rest) = path_only.strip_prefix("/__eth/") {
+        if let Some((_, tail)) = rest.split_once('/') {
+            return format!("/__eth/<redacted>/{}", tail);
+        }
+        return "/__eth/<redacted>".to_string();
+    }
+    path_only.to_string()
 }
 
 pub fn ensure_http_server_started() -> Option<u16> {
@@ -225,10 +251,15 @@ async fn handle_http_connection(
     }
 
     if !host_valid {
+        eprintln!("[ethernet][http] 403 bad_host path={}", sanitize_log_path(raw_target));
         return send_forbidden_and_close(&mut stream).await;
     }
 
-    let (clean_target, query_token) = extract_auth_query_param(raw_target);
+    let (target_after_prefix, path_token_valid) = match strip_token_prefix(raw_target, expected_token) {
+        Some(stripped) => (stripped, true),
+        None => (raw_target, false),
+    };
+    let (clean_target, query_token) = extract_auth_query_param(target_after_prefix);
     let path_only = clean_target.split('?').next().unwrap_or(&clean_target);
     let bootstrap_valid = (is_get || is_head)
         && is_bootstrap_html_path(path_only)
@@ -237,7 +268,12 @@ async fn handle_http_connection(
             .map(|t| constant_time_eq(t.as_bytes(), expected_token.as_bytes()))
             .unwrap_or(false);
 
-    if !cookie_valid && !bootstrap_valid {
+    if !path_token_valid && !cookie_valid && !bootstrap_valid {
+        eprintln!(
+            "[ethernet][http] 403 missing_auth method={} path={}",
+            method_str,
+            sanitize_log_path(raw_target)
+        );
         return send_forbidden_and_close(&mut stream).await;
     }
 
@@ -260,6 +296,15 @@ async fn handle_http_connection(
         .map_err(|e| e.to_string())?;
 
     let status = resp.status();
+    let code = status.as_u16();
+    if code >= 400 {
+        eprintln!("[ethernet][http] {} {} -> {}", method_str, path_only, code);
+    } else if matches!(path_only, "/ethernet/bridge.js" | "/ethernet/loader.js" | "/compatTest.js")
+        || path_only.starts_with("/assets/index-")
+    {
+        eprintln!("[ethernet][http] {} {}", code, path_only);
+    }
+
     let reason = status.canonical_reason().unwrap_or("OK");
     let mut out = format!("HTTP/1.1 {} {}\r\n", status.as_u16(), reason);
     let resp_body = resp.body();
@@ -276,9 +321,9 @@ async fn handle_http_connection(
             out.push_str(&format!("{}: {}\r\n", name_str, v));
         }
     }
-    if bootstrap_valid {
+    if path_token_valid || bootstrap_valid {
         out.push_str(&format!(
-            "Set-Cookie: __eth_sess={}; Path=/; HttpOnly; SameSite=Strict\r\n",
+            "Set-Cookie: __eth_sess={}; Path=/; HttpOnly; SameSite=Lax\r\n",
             expected_token
         ));
     }
@@ -504,9 +549,14 @@ fn handle_app_request_inner(request: Request<Vec<u8>>) -> Response<Vec<u8>> {
                         format!("{}-{}", m.len(), secs)
                     })
                     .unwrap_or_else(|| "1".to_string());
+                let (bridge_src, loader_src) = if http_server_port().is_some() {
+                    ("./ethernet/bridge.js", format!("./ethernet/loader.js?v={}", loader_ver))
+                } else {
+                    ("/ethernet/bridge.js", format!("/ethernet/loader.js?v={}", loader_ver))
+                };
                 let inject = format!(
-                    "<script src=\"/ethernet/bridge.js\"></script>\n<script src=\"/ethernet/loader.js?v={}\"></script>\n",
-                    loader_ver
+                    "<script src=\"{}\"></script>\n<script src=\"{}\"></script>\n",
+                    bridge_src, loader_src
                 );
                 if http_server_port().is_some() {
                     html = html
@@ -544,6 +594,18 @@ fn handle_app_request_inner(request: Request<Vec<u8>>) -> Response<Vec<u8>> {
             .header(header::CONTENT_TYPE, "application/javascript; charset=utf-8")
             .header("X-Content-Type-Options", "nosniff")
             .body(content.as_bytes().to_vec())
+            .unwrap();
+    }
+
+    // 1.2 /ethernet/debug-log (diagnostics from WebKitGTK console/errors -> stderr)
+    if path == "/ethernet/debug-log" || path == "/hermes/debug-log" {
+        let body = request.body();
+        let max_len = body.len().min(1024);
+        let msg = String::from_utf8_lossy(&body[..max_len]).replace(['\r', '\n'], " ");
+        eprintln!("[ethernet][js] {}", msg.trim());
+        return Response::builder()
+            .status(StatusCode::NO_CONTENT)
+            .body(Vec::new())
             .unwrap();
     }
 
@@ -1274,5 +1336,29 @@ mod tests {
                 .unwrap();
             assert_eq!(handle_app_request(req).status(), StatusCode::FORBIDDEN, "expected 403 for {bad_uri}");
         }
+    }
+
+    #[test]
+    fn strip_token_prefix_validates_and_preserves_query() {
+        let tok = "a".repeat(64);
+        let path_idx = format!("/__eth/{}/index.html?foo=1", tok);
+        assert_eq!(super::strip_token_prefix(&path_idx, &tok), Some("/index.html?foo=1"));
+        let path_asset = format!("/__eth/{}/assets/main.js", tok);
+        assert_eq!(super::strip_token_prefix(&path_asset, &tok), Some("/assets/main.js"));
+        let wrong_tok = format!("/__eth/{}/index.html", "b".repeat(64));
+        assert_eq!(super::strip_token_prefix(&wrong_tok, &tok), None);
+        assert_eq!(super::strip_token_prefix(&format!("/__eth/{}", tok), &tok), None);
+    }
+
+    #[test]
+    fn debug_log_endpoint_returns_no_content() {
+        let req = Request::builder()
+            .method("POST")
+            .uri("http://app.localhost/ethernet/debug-log")
+            .header("origin", "app://localhost")
+            .body(b"diag: ok".to_vec())
+            .unwrap();
+        let resp = handle_app_request(req);
+        assert_eq!(resp.status(), StatusCode::NO_CONTENT);
     }
 }
