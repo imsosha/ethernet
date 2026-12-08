@@ -2,6 +2,11 @@
 // Provides window.ethernetDesktop and window.hermesDesktop compatible with Ethernet Web Z
 
 (function () {
+  try {
+    if (window.location.search && window.location.search.indexOf('__eth_auth=') !== -1) {
+      window.history.replaceState(null, '', window.location.pathname + window.location.hash);
+    }
+  } catch {}
   if (window.__ethernetDesktopBridgeInstalled) return;
   window.__ethernetDesktopBridgeInstalled = true;
 

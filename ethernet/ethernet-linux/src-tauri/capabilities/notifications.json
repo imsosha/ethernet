@@ -5,8 +5,7 @@
   "local": true,
   "remote": {
     "urls": [
-      "http://127.0.0.1:*/*",
-      "http://localhost:*/*",
+      "http://127.0.0.1:17489/*",
       "app://localhost/*",
       "http://app.localhost/*",
       "https://app.localhost/*"

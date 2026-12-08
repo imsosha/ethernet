@@ -544,9 +544,7 @@ fn is_allowed_ws_origin(origin: &str) -> bool {
         return true;
     }
     if let Some(port) = crate::protocol::http_server_port() {
-        if lower == format!("http://127.0.0.1:{}", port)
-            || lower == format!("http://localhost:{}", port)
-        {
+        if lower == format!("http://127.0.0.1:{}", port) {
             return true;
         }
     }

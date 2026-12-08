@@ -1,13 +1,33 @@
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
 use std::sync::OnceLock;
+use rand::RngCore;
 use tauri::http::{header, Request, Response, StatusCode};
 use crate::{security, settings};
 
 const WALLPAPER_OPEN_RANGE_CHUNK_BYTES: u64 = 2 * 1024 * 1024;
 const PREFERRED_LOCAL_HTTP_PORT: u16 = 17489;
+const MAX_HTTP_CONNS: usize = 64;
 
 static LOCAL_HTTP_PORT: OnceLock<u16> = OnceLock::new();
+static LOCAL_SESSION_TOKEN: OnceLock<String> = OnceLock::new();
+
+fn generate_session_token() -> String {
+    let mut bytes = [0u8; 32];
+    rand::rngs::OsRng.fill_bytes(&mut bytes);
+    hex::encode(bytes)
+}
+
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (&x, &y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
 
 pub fn http_server_port() -> Option<u16> {
     LOCAL_HTTP_PORT.get().copied()
@@ -26,16 +46,40 @@ pub fn app_url(path: &str) -> String {
     }
 }
 
+pub fn app_bootstrap_url(path: &str) -> String {
+    let clean = if path.starts_with('/') {
+        path.to_string()
+    } else {
+        format!("/{}", path)
+    };
+    if let (Some(port), Some(token)) = (http_server_port(), LOCAL_SESSION_TOKEN.get()) {
+        format!("http://127.0.0.1:{}{}?__eth_auth={}", port, clean, token)
+    } else {
+        format!("app://localhost{}", clean)
+    }
+}
+
 pub fn ensure_http_server_started() -> Option<u16> {
     if let Some(&port) = LOCAL_HTTP_PORT.get() {
         return Some(port);
     }
 
-    let std_listener = std::net::TcpListener::bind(("127.0.0.1", PREFERRED_LOCAL_HTTP_PORT))
-        .or_else(|_| std::net::TcpListener::bind(("127.0.0.1", 0)))
-        .ok()?;
+    let std_listener = match std::net::TcpListener::bind(("127.0.0.1", PREFERRED_LOCAL_HTTP_PORT)) {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!(
+                "[ethernet] failed to bind 127.0.0.1:{}: {} (falling back to app://)",
+                PREFERRED_LOCAL_HTTP_PORT, e
+            );
+            return None;
+        }
+    };
     let port = std_listener.local_addr().ok()?.port();
     std_listener.set_nonblocking(true).ok()?;
+
+    let token = LOCAL_SESSION_TOKEN
+        .get_or_init(generate_session_token)
+        .clone();
 
     if LOCAL_HTTP_PORT.set(port).is_err() {
         return LOCAL_HTTP_PORT.get().copied();
@@ -55,12 +99,23 @@ pub fn ensure_http_server_started() -> Option<u16> {
             let Ok(listener) = tokio::net::TcpListener::from_std(std_listener) else {
                 return;
             };
+            let sem = std::sync::Arc::new(tokio::sync::Semaphore::new(MAX_HTTP_CONNS));
             loop {
-                let Ok((stream, _peer)) = listener.accept().await else {
+                let Ok((stream, peer)) = listener.accept().await else {
                     continue;
                 };
+                if !peer.ip().is_loopback() {
+                    drop(stream);
+                    continue;
+                }
+                let Ok(permit) = sem.clone().try_acquire_owned() else {
+                    drop(stream);
+                    continue;
+                };
+                let conn_token = token.clone();
                 tokio::spawn(async move {
-                    let _ = handle_http_connection(stream, port).await;
+                    let _permit = permit;
+                    let _ = handle_http_connection(stream, port, &conn_token).await;
                 });
             }
         });
@@ -69,7 +124,47 @@ pub fn ensure_http_server_started() -> Option<u16> {
     Some(port)
 }
 
-async fn handle_http_connection(mut stream: tokio::net::TcpStream, port: u16) -> Result<(), String> {
+fn is_bootstrap_html_path(path_only: &str) -> bool {
+    matches!(
+        path_only,
+        "/" | "/index.html" | "/ethernet/tray-menu.html" | "/ethernet/notifications.html"
+    )
+}
+
+fn extract_auth_query_param(raw_target: &str) -> (String, Option<String>) {
+    let Some((path_only, query)) = raw_target.split_once('?') else {
+        return (raw_target.to_string(), None);
+    };
+    let mut found_token: Option<String> = None;
+    let mut kept_params: Vec<&str> = Vec::new();
+    for pair in query.split('&') {
+        if let Some(val) = pair.strip_prefix("__eth_auth=") {
+            found_token = Some(val.to_string());
+        } else if !pair.is_empty() {
+            kept_params.push(pair);
+        }
+    }
+    let clean_target = if kept_params.is_empty() {
+        path_only.to_string()
+    } else {
+        format!("{}?{}", path_only, kept_params.join("&"))
+    };
+    (clean_target, found_token)
+}
+
+async fn send_forbidden_and_close(stream: &mut tokio::net::TcpStream) -> Result<(), String> {
+    use tokio::io::AsyncWriteExt;
+    let resp = b"HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain\r\nContent-Length: 9\r\nConnection: close\r\n\r\nForbidden";
+    let _ = stream.write_all(resp).await;
+    let _ = stream.flush().await;
+    Ok(())
+}
+
+async fn handle_http_connection(
+    mut stream: tokio::net::TcpStream,
+    port: u16,
+    expected_token: &str,
+) -> Result<(), String> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     let _ = stream.set_nodelay(true);
@@ -97,11 +192,13 @@ async fn handle_http_connection(mut stream: tokio::net::TcpStream, port: u16) ->
     let method_str = parts.next().unwrap_or("GET");
     let raw_target = parts.next().unwrap_or("/");
     let is_head = method_str.eq_ignore_ascii_case("HEAD");
+    let is_get = method_str.eq_ignore_ascii_case("GET");
 
+    let expected_host = format!("127.0.0.1:{}", port);
+    let mut host_valid = false;
+    let mut cookie_valid = false;
     let mut content_length: usize = 0;
-    let mut req_builder = Request::builder()
-        .method(if is_head { "GET" } else { method_str })
-        .uri(format!("http://127.0.0.1:{}{}", port, raw_target));
+    let mut parsed_headers: Vec<(String, String)> = Vec::new();
 
     for line in lines {
         if line.is_empty() {
@@ -110,11 +207,46 @@ async fn handle_http_connection(mut stream: tokio::net::TcpStream, port: u16) ->
         if let Some((k, v)) = line.split_once(':') {
             let k_trim = k.trim();
             let v_trim = v.trim();
-            if k_trim.eq_ignore_ascii_case("content-length") {
+            if k_trim.eq_ignore_ascii_case("host") {
+                host_valid = v_trim.eq_ignore_ascii_case(&expected_host);
+            } else if k_trim.eq_ignore_ascii_case("cookie") {
+                for segment in v_trim.split(';') {
+                    if let Some(val) = segment.trim().strip_prefix("__eth_sess=") {
+                        if constant_time_eq(val.as_bytes(), expected_token.as_bytes()) {
+                            cookie_valid = true;
+                        }
+                    }
+                }
+            } else if k_trim.eq_ignore_ascii_case("content-length") {
                 content_length = v_trim.parse::<usize>().unwrap_or(0).min(16 * 1024 * 1024);
             }
-            req_builder = req_builder.header(k_trim, v_trim);
+            parsed_headers.push((k_trim.to_string(), v_trim.to_string()));
         }
+    }
+
+    if !host_valid {
+        return send_forbidden_and_close(&mut stream).await;
+    }
+
+    let (clean_target, query_token) = extract_auth_query_param(raw_target);
+    let path_only = clean_target.split('?').next().unwrap_or(&clean_target);
+    let bootstrap_valid = (is_get || is_head)
+        && is_bootstrap_html_path(path_only)
+        && query_token
+            .as_deref()
+            .map(|t| constant_time_eq(t.as_bytes(), expected_token.as_bytes()))
+            .unwrap_or(false);
+
+    if !cookie_valid && !bootstrap_valid {
+        return send_forbidden_and_close(&mut stream).await;
+    }
+
+    let mut req_builder = Request::builder()
+        .method(if is_head { "GET" } else { method_str })
+        .uri(format!("http://127.0.0.1:{}{}", port, clean_target));
+
+    for (k_trim, v_trim) in parsed_headers {
+        req_builder = req_builder.header(k_trim.as_str(), v_trim.as_str());
     }
 
     let mut body = vec![0u8; content_length];
@@ -143,6 +275,12 @@ async fn handle_http_connection(mut stream: tokio::net::TcpStream, port: u16) ->
         if let Ok(v) = val.to_str() {
             out.push_str(&format!("{}: {}\r\n", name_str, v));
         }
+    }
+    if bootstrap_valid {
+        out.push_str(&format!(
+            "Set-Cookie: __eth_sess={}; Path=/; HttpOnly; SameSite=Strict\r\n",
+            expected_token
+        ));
     }
     if !has_content_length {
         out.push_str(&format!("Content-Length: {}\r\n", resp_body.len()));
@@ -193,9 +331,7 @@ fn is_allowed_origin(request: &Request<Vec<u8>>) -> bool {
         return true;
     }
     if let Some(port) = http_server_port() {
-        if lower == format!("http://127.0.0.1:{}", port)
-            || lower == format!("http://localhost:{}", port)
-        {
+        if lower == format!("http://127.0.0.1:{}", port) {
             return true;
         }
     }
@@ -229,17 +365,8 @@ fn harden_response(mut resp: Response<Vec<u8>>) -> Response<Vec<u8>> {
     use tauri::http::header::{HeaderName, HeaderValue};
     let headers = resp.headers_mut();
     headers
-        .entry(HeaderName::from_static("access-control-allow-origin"))
-        .or_insert_with(|| HeaderValue::from_static("*"));
-    headers
-        .entry(HeaderName::from_static("access-control-allow-methods"))
-        .or_insert_with(|| HeaderValue::from_static("GET, POST, OPTIONS"));
-    headers
-        .entry(HeaderName::from_static("access-control-allow-headers"))
-        .or_insert_with(|| HeaderValue::from_static("*"));
-    headers
         .entry(HeaderName::from_static("cross-origin-resource-policy"))
-        .or_insert_with(|| HeaderValue::from_static("cross-origin"));
+        .or_insert_with(|| HeaderValue::from_static("same-origin"));
     headers
         .entry(HeaderName::from_static("x-content-type-options"))
         .or_insert_with(|| HeaderValue::from_static("nosniff"));
@@ -381,6 +508,11 @@ fn handle_app_request_inner(request: Request<Vec<u8>>) -> Response<Vec<u8>> {
                     "<script src=\"/ethernet/bridge.js\"></script>\n<script src=\"/ethernet/loader.js?v={}\"></script>\n",
                     loader_ver
                 );
+                if http_server_port().is_some() {
+                    html = html
+                        .replace(" crossorigin ", " ")
+                        .replace(" crossorigin>", ">");
+                }
                 if !html.contains("/ethernet/bridge.js") {
                     if let Some(pos) = html.find("</head>") {
                         html.insert_str(pos, &inject);

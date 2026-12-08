@@ -452,7 +452,7 @@ fn is_allowed_window_navigation(label: &str, url: &tauri::Url) -> bool {
     }
 
     let is_http_local = url.scheme() == "http"
-        && matches!(url.host_str(), Some("127.0.0.1") | Some("localhost"))
+        && url.host_str() == Some("127.0.0.1")
         && protocol::http_server_port().is_some()
         && url.port() == protocol::http_server_port();
 
@@ -623,8 +623,8 @@ pub fn run() {
             let _ = tray_notif::setup_tray(app.handle());
 
             let _ = protocol::ensure_http_server_started();
-            let main_url_str = protocol::app_url("/index.html");
-            eprintln!("[ethernet] main_url={}", main_url_str);
+            eprintln!("[ethernet] main_url={}", protocol::app_url("/index.html"));
+            let main_url_str = protocol::app_bootstrap_url("/index.html");
             let main_url: tauri::Url = main_url_str
                 .parse()
                 .map_err(|e| format!("{e}"))?;
