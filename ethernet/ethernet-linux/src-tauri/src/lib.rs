@@ -603,8 +603,17 @@ pub fn run() {
             commands::transcriber_clear_all,
         ])
         .setup(|app| {
-            settings::init_resource_dir(app.path().resource_dir().ok());
+            let res_dir = app.path().resource_dir().ok();
+            settings::init_resource_dir(res_dir.clone());
             settings::seed_defaults_if_missing();
+            let dist_dir = settings::get_dist_dir();
+            eprintln!(
+                "[ethernet] resource_dir={:?}, bundle_assets_dir={}, dist_dir={}, index_exists={}",
+                res_dir,
+                settings::get_bundle_assets_dir().display(),
+                dist_dir.display(),
+                dist_dir.join("index.html").exists(),
+            );
             let _ = tray_notif::setup_tray(app.handle());
 
             let main_url: tauri::Url = "app://localhost/index.html"

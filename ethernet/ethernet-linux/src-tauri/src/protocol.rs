@@ -66,8 +66,17 @@ fn harden_response(mut resp: Response<Vec<u8>>) -> Response<Vec<u8>> {
     use tauri::http::header::{HeaderName, HeaderValue};
     let headers = resp.headers_mut();
     headers
+        .entry(HeaderName::from_static("access-control-allow-origin"))
+        .or_insert_with(|| HeaderValue::from_static("*"));
+    headers
+        .entry(HeaderName::from_static("access-control-allow-methods"))
+        .or_insert_with(|| HeaderValue::from_static("GET, POST, OPTIONS"));
+    headers
+        .entry(HeaderName::from_static("access-control-allow-headers"))
+        .or_insert_with(|| HeaderValue::from_static("*"));
+    headers
         .entry(HeaderName::from_static("cross-origin-resource-policy"))
-        .or_insert_with(|| HeaderValue::from_static("same-origin"));
+        .or_insert_with(|| HeaderValue::from_static("cross-origin"));
     headers
         .entry(HeaderName::from_static("x-content-type-options"))
         .or_insert_with(|| HeaderValue::from_static("nosniff"));
@@ -190,39 +199,45 @@ fn handle_app_request_inner(request: Request<Vec<u8>>) -> Response<Vec<u8>> {
     if path == "/index.html" {
         let dist = settings::get_dist_dir();
         let index_path = dist.join("index.html");
-        if let Ok(mut html) = fs::read_to_string(&index_path) {
-            let loader_path = settings::get_electron_asset("loader.js");
-            let loader_ver = fs::metadata(&loader_path)
-                .ok()
-                .map(|m| {
-                    let secs = m.modified()
-                        .ok()
-                        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                        .map(|d| d.as_secs())
-                        .unwrap_or(0);
-                    format!("{}-{}", m.len(), secs)
-                })
-                .unwrap_or_else(|| "1".to_string());
-            let inject = format!(
-                "<script src=\"/ethernet/bridge.js\"></script>\n<script src=\"/ethernet/loader.js?v={}\"></script>\n",
-                loader_ver
-            );
-            if !html.contains("/ethernet/bridge.js") {
-                if let Some(pos) = html.find("</head>") {
-                    html.insert_str(pos, &inject);
-                } else {
-                    html.push_str(&inject);
+        match fs::read_to_string(&index_path) {
+            Ok(mut html) => {
+                eprintln!("[ethernet] serving /index.html from {}", index_path.display());
+                let loader_path = settings::get_electron_asset("loader.js");
+                let loader_ver = fs::metadata(&loader_path)
+                    .ok()
+                    .map(|m| {
+                        let secs = m.modified()
+                            .ok()
+                            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                            .map(|d| d.as_secs())
+                            .unwrap_or(0);
+                        format!("{}-{}", m.len(), secs)
+                    })
+                    .unwrap_or_else(|| "1".to_string());
+                let inject = format!(
+                    "<script src=\"/ethernet/bridge.js\"></script>\n<script src=\"/ethernet/loader.js?v={}\"></script>\n",
+                    loader_ver
+                );
+                if !html.contains("/ethernet/bridge.js") {
+                    if let Some(pos) = html.find("</head>") {
+                        html.insert_str(pos, &inject);
+                    } else {
+                        html.push_str(&inject);
+                    }
                 }
+                return Response::builder()
+                    .status(StatusCode::OK)
+                    .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
+                    .header("X-Content-Type-Options", "nosniff")
+                    .header("X-Frame-Options", "DENY")
+                    .header("Content-Security-Policy", "frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'")
+                    .header(header::CACHE_CONTROL, "no-store, no-cache, must-revalidate")
+                    .body(html.into_bytes())
+                    .unwrap();
             }
-            return Response::builder()
-                .status(StatusCode::OK)
-                .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
-                .header("X-Content-Type-Options", "nosniff")
-                .header("X-Frame-Options", "DENY")
-                .header("Content-Security-Policy", "frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'")
-                .header(header::CACHE_CONTROL, "no-store, no-cache, must-revalidate")
-                .body(html.into_bytes())
-                .unwrap();
+            Err(e) => {
+                eprintln!("[ethernet] ERROR reading {}: {}", index_path.display(), e);
+            }
         }
     }
 
@@ -766,8 +781,10 @@ fn handle_app_request_inner(request: Request<Vec<u8>>) -> Response<Vec<u8>> {
     if let Some(target) = security::resolve_contained_path(&settings::get_dist_dir(), &clean_path) {
         if target.exists() && target.is_file() {
             if let Ok(data) = fs::read(&target) {
-                let mime_str = if clean_path.ends_with(".mjs") {
+                let mime_str = if clean_path.ends_with(".js") || clean_path.ends_with(".mjs") {
                     "application/javascript; charset=utf-8".to_string()
+                } else if clean_path.ends_with(".css") {
+                    "text/css; charset=utf-8".to_string()
                 } else if clean_path.ends_with(".wasm") {
                     "application/wasm".to_string()
                 } else {
@@ -785,6 +802,7 @@ fn handle_app_request_inner(request: Request<Vec<u8>>) -> Response<Vec<u8>> {
     }
 
     // 404 Fallback
+    eprintln!("[ethernet] 404 Not Found: {}", path);
     Response::builder()
         .status(StatusCode::NOT_FOUND)
         .header(header::CONTENT_TYPE, "text/plain")
