@@ -1650,27 +1650,34 @@ pub fn apply_unread_badge(window: &WebviewWindow, amount: u32) {
 #[cfg(test)]
 mod tests {
     use super::{
-        ensure_notif_id, mark_notif_window_closed, pending_store, render_badge_rgba,
-        render_badge_rgba_sized, should_ignore_tray_blur_at, take_pending_notifications,
-        NOTIF_READY,
+        ensure_notif_id, get_badge_colors, mark_notif_window_closed, pending_store,
+        render_badge_rgba, render_badge_rgba_sized, should_ignore_tray_blur_at,
+        take_pending_notifications, NOTIF_READY,
     };
     use serde_json::json;
     use std::sync::atomic::Ordering;
 
     #[test]
     fn renders_crisp_badges_for_standard_dpi_sizes() {
+        let (bg, fg) = get_badge_colors();
         for size in [16usize, 20, 24, 32] {
             for count in [1u32, 12, 150] {
                 let rgba = render_badge_rgba_sized(count, size);
                 assert_eq!(rgba.len(), size * size * 4);
-                let has_red_circle = rgba
-                    .chunks_exact(4)
-                    .any(|px| px[0] >= 220 && px[1] <= 80 && px[2] <= 80 && px[3] >= 220);
-                let has_white_digits = rgba
-                    .chunks_exact(4)
-                    .any(|px| px[0] >= 220 && px[1] >= 220 && px[2] >= 220 && px[3] >= 220);
-                assert!(has_red_circle, "Expected red circle pixels for count={count} size={size}");
-                assert!(has_white_digits, "Expected crisp white digit pixels for count={count} size={size}");
+                let has_circle = rgba.chunks_exact(4).any(|px| {
+                    px[0].abs_diff(bg.0) <= 6
+                        && px[1].abs_diff(bg.1) <= 6
+                        && px[2].abs_diff(bg.2) <= 6
+                        && px[3] >= 220
+                });
+                let has_digits = rgba.chunks_exact(4).any(|px| {
+                    px[0].abs_diff(fg.0) <= 15
+                        && px[1].abs_diff(fg.1) <= 15
+                        && px[2].abs_diff(fg.2) <= 15
+                        && px[3] >= 220
+                });
+                assert!(has_circle, "Expected accent circle pixels for count={count} size={size}");
+                assert!(has_digits, "Expected crisp text digit pixels for count={count} size={size}");
                 assert_eq!(rgba[3], 0, "Expected transparent corner outside circle for count={count} size={size}");
             }
         }
