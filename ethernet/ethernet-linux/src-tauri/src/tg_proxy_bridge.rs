@@ -537,9 +537,20 @@ fn parse_bridge_request_params(uri: &str) -> Result<BridgeRequestParams, &'stati
 
 fn is_allowed_ws_origin(origin: &str) -> bool {
     let lower = origin.trim().to_ascii_lowercase();
-    lower == "app://localhost"
+    if lower == "app://localhost"
         || lower == "http://app.localhost"
         || lower == "https://app.localhost"
+    {
+        return true;
+    }
+    if let Some(port) = crate::protocol::http_server_port() {
+        if lower == format!("http://127.0.0.1:{}", port)
+            || lower == format!("http://localhost:{}", port)
+        {
+            return true;
+        }
+    }
+    false
 }
 
 async fn handle_bridge_client(

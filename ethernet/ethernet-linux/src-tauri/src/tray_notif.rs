@@ -458,7 +458,7 @@ fn ensure_tray_menu_window(app: &AppHandle, click_pos: PhysicalPosition<f64>) ->
     if let Some(win) = app.get_webview_window("tray-menu") {
         return Ok(win);
     }
-    let url: tauri::Url = "app://localhost/ethernet/tray-menu.html"
+    let url: tauri::Url = crate::protocol::app_url("/ethernet/tray-menu.html")
         .parse()
         .map_err(|e| format!("{e}"))?;
     let (x, y) = compute_tray_menu_position(app, click_pos);
@@ -748,7 +748,7 @@ pub fn ensure_notif_window(app: &AppHandle) -> Result<WebviewWindow, String> {
         }
         return Ok(win);
     }
-    let url: tauri::Url = "app://localhost/ethernet/notifications.html"
+    let url: tauri::Url = crate::protocol::app_url("/ethernet/notifications.html")
         .parse()
         .map_err(|e| format!("{e}"))?;
     let (x, y) = compute_notif_position(app, MAX_NOTIF_HEIGHT);

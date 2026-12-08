@@ -1,9 +1,161 @@
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
+use std::sync::OnceLock;
 use tauri::http::{header, Request, Response, StatusCode};
 use crate::{security, settings};
 
 const WALLPAPER_OPEN_RANGE_CHUNK_BYTES: u64 = 2 * 1024 * 1024;
+const PREFERRED_LOCAL_HTTP_PORT: u16 = 17489;
+
+static LOCAL_HTTP_PORT: OnceLock<u16> = OnceLock::new();
+
+pub fn http_server_port() -> Option<u16> {
+    LOCAL_HTTP_PORT.get().copied()
+}
+
+pub fn app_url(path: &str) -> String {
+    let clean = if path.starts_with('/') {
+        path.to_string()
+    } else {
+        format!("/{}", path)
+    };
+    if let Some(port) = http_server_port() {
+        format!("http://127.0.0.1:{}{}", port, clean)
+    } else {
+        format!("app://localhost{}", clean)
+    }
+}
+
+pub fn ensure_http_server_started() -> Option<u16> {
+    if let Some(&port) = LOCAL_HTTP_PORT.get() {
+        return Some(port);
+    }
+
+    let std_listener = std::net::TcpListener::bind(("127.0.0.1", PREFERRED_LOCAL_HTTP_PORT))
+        .or_else(|_| std::net::TcpListener::bind(("127.0.0.1", 0)))
+        .ok()?;
+    let port = std_listener.local_addr().ok()?.port();
+    std_listener.set_nonblocking(true).ok()?;
+
+    if LOCAL_HTTP_PORT.set(port).is_err() {
+        return LOCAL_HTTP_PORT.get().copied();
+    }
+
+    eprintln!("[ethernet] local HTTP app server listening on http://127.0.0.1:{}", port);
+
+    std::thread::spawn(move || {
+        let Ok(rt) = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+        else {
+            return;
+        };
+        rt.block_on(async move {
+            let Ok(listener) = tokio::net::TcpListener::from_std(std_listener) else {
+                return;
+            };
+            loop {
+                let Ok((stream, _peer)) = listener.accept().await else {
+                    continue;
+                };
+                tokio::spawn(async move {
+                    let _ = handle_http_connection(stream, port).await;
+                });
+            }
+        });
+    });
+
+    Some(port)
+}
+
+async fn handle_http_connection(mut stream: tokio::net::TcpStream, port: u16) -> Result<(), String> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let _ = stream.set_nodelay(true);
+    let mut header_buf = Vec::with_capacity(4096);
+    let mut byte = [0u8; 1];
+
+    while header_buf.len() < 32768 {
+        let n = tokio::time::timeout(std::time::Duration::from_secs(10), stream.read(&mut byte))
+            .await
+            .map_err(|_| "timeout".to_string())?
+            .map_err(|e| e.to_string())?;
+        if n == 0 {
+            return Ok(());
+        }
+        header_buf.push(byte[0]);
+        if header_buf.ends_with(b"\r\n\r\n") {
+            break;
+        }
+    }
+
+    let header_str = String::from_utf8_lossy(&header_buf);
+    let mut lines = header_str.split("\r\n");
+    let req_line = lines.next().unwrap_or("");
+    let mut parts = req_line.split_whitespace();
+    let method_str = parts.next().unwrap_or("GET");
+    let raw_target = parts.next().unwrap_or("/");
+    let is_head = method_str.eq_ignore_ascii_case("HEAD");
+
+    let mut content_length: usize = 0;
+    let mut req_builder = Request::builder()
+        .method(if is_head { "GET" } else { method_str })
+        .uri(format!("http://127.0.0.1:{}{}", port, raw_target));
+
+    for line in lines {
+        if line.is_empty() {
+            break;
+        }
+        if let Some((k, v)) = line.split_once(':') {
+            let k_trim = k.trim();
+            let v_trim = v.trim();
+            if k_trim.eq_ignore_ascii_case("content-length") {
+                content_length = v_trim.parse::<usize>().unwrap_or(0).min(16 * 1024 * 1024);
+            }
+            req_builder = req_builder.header(k_trim, v_trim);
+        }
+    }
+
+    let mut body = vec![0u8; content_length];
+    if content_length > 0 {
+        stream.read_exact(&mut body).await.map_err(|e| e.to_string())?;
+    }
+
+    let req = req_builder.body(body).map_err(|e| e.to_string())?;
+    let resp = tokio::task::spawn_blocking(move || handle_app_request(req))
+        .await
+        .map_err(|e| e.to_string())?;
+
+    let status = resp.status();
+    let reason = status.canonical_reason().unwrap_or("OK");
+    let mut out = format!("HTTP/1.1 {} {}\r\n", status.as_u16(), reason);
+    let resp_body = resp.body();
+    let mut has_content_length = false;
+    for (name, val) in resp.headers() {
+        let name_str = name.as_str();
+        if name_str.eq_ignore_ascii_case("connection") || name_str.eq_ignore_ascii_case("transfer-encoding") {
+            continue;
+        }
+        if name_str.eq_ignore_ascii_case("content-length") {
+            has_content_length = true;
+        }
+        if let Ok(v) = val.to_str() {
+            out.push_str(&format!("{}: {}\r\n", name_str, v));
+        }
+    }
+    if !has_content_length {
+        out.push_str(&format!("Content-Length: {}\r\n", resp_body.len()));
+    }
+    out.push_str("Connection: close\r\n\r\n");
+
+    stream.write_all(out.as_bytes()).await.map_err(|e| e.to_string())?;
+    if !is_head && !resp_body.is_empty() {
+        stream.write_all(resp_body).await.map_err(|e| e.to_string())?;
+    }
+    let _ = stream.flush().await;
+    Ok(())
+}
 
 fn parse_byte_range(range_header: &str, total_len: u64, max_open_chunk: u64) -> Option<(u64, u64)> {
     if total_len == 0 || max_open_chunk == 0 {
@@ -34,9 +186,20 @@ fn is_allowed_origin(request: &Request<Vec<u8>>) -> bool {
         return true;
     };
     let lower = origin.trim().to_ascii_lowercase();
-    lower == "app://localhost"
+    if lower == "app://localhost"
         || lower == "http://app.localhost"
         || lower == "https://app.localhost"
+    {
+        return true;
+    }
+    if let Some(port) = http_server_port() {
+        if lower == format!("http://127.0.0.1:{}", port)
+            || lower == format!("http://localhost:{}", port)
+        {
+            return true;
+        }
+    }
+    false
 }
 
 fn is_cross_site_request(request: &Request<Vec<u8>>) -> bool {

@@ -451,7 +451,13 @@ fn is_allowed_window_navigation(label: &str, url: &tauri::Url) -> bool {
         return true;
     }
 
-    let is_app_origin = (url.scheme() == "app" && url.host_str() == Some("localhost"))
+    let is_http_local = url.scheme() == "http"
+        && matches!(url.host_str(), Some("127.0.0.1") | Some("localhost"))
+        && protocol::http_server_port().is_some()
+        && url.port() == protocol::http_server_port();
+
+    let is_app_origin = is_http_local
+        || (url.scheme() == "app" && url.host_str() == Some("localhost"))
         || ((url.scheme() == "http" || url.scheme() == "https") && url.host_str() == Some("app.localhost"));
 
     if !is_app_origin {
@@ -616,7 +622,10 @@ pub fn run() {
             );
             let _ = tray_notif::setup_tray(app.handle());
 
-            let main_url: tauri::Url = "app://localhost/index.html"
+            let _ = protocol::ensure_http_server_started();
+            let main_url_str = protocol::app_url("/index.html");
+            eprintln!("[ethernet] main_url={}", main_url_str);
+            let main_url: tauri::Url = main_url_str
                 .parse()
                 .map_err(|e| format!("{e}"))?;
             let mut builder = tauri::WebviewWindowBuilder::new(
