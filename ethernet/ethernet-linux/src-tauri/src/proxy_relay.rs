@@ -376,7 +376,12 @@ pub(crate) fn is_peer_in_own_process_tree(peer_port: u16, relay_port: u16) -> bo
     }
 
     // Fallback: WebKitGTK WebKitNetworkProcess/WebKitWebProcess can be reparented under systemd/bwrap;
-    // allow same-UID WebKit/ethernet processes holding the socket inode.
+    // verify canonical executable path instead of spoofable /proc/<pid>/comm.
+    let own_exe = std::env::current_exe()
+        .ok()
+        .and_then(|p| std::fs::canonicalize(p).ok());
+    let own_dir = own_exe.as_ref().and_then(|me| me.parent());
+
     if let Ok(entries) = std::fs::read_dir("/proc") {
         for entry in entries.flatten() {
             let Ok(pid) = entry.file_name().to_string_lossy().parse::<u32>() else {
@@ -396,14 +401,20 @@ pub(crate) fn is_peer_in_own_process_tree(peer_port: u16, relay_port: u16) -> bo
             if proc_uid != Some(my_uid) {
                 continue;
             }
-            let Ok(comm) = std::fs::read_to_string(entry.path().join("comm")) else {
+            let Ok(raw_exe) = std::fs::read_link(entry.path().join("exe")) else {
                 continue;
             };
-            let comm_trim = comm.trim();
-            if comm_trim.starts_with("WebKitNetwork")
-                || comm_trim.starts_with("WebKitWeb")
-                || comm_trim.starts_with("ethernet")
-            {
+            let exe_path = std::fs::canonicalize(&raw_exe).unwrap_or(raw_exe);
+            let is_own = own_exe.as_ref().is_some_and(|me| exe_path == *me);
+            let is_webkit = exe_path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|name| name == "WebKitNetworkProcess" || name == "WebKitWebProcess")
+                && (exe_path.starts_with("/usr/lib")
+                    || exe_path.starts_with("/usr/libexec")
+                    || exe_path.starts_with("/lib")
+                    || own_dir.is_some_and(|dir| exe_path.starts_with(dir)));
+            if is_own || is_webkit {
                 if pid_owns_socket(pid) {
                     return true;
                 }

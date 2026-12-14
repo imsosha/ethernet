@@ -1899,6 +1899,10 @@ pub async fn network_geo_info(window: WebviewWindow) -> Result<Value, String> {
                 "=https",
                 "--proto-redir",
                 "=https",
+                "--max-redirs",
+                "3",
+                "--connect-timeout",
+                "5",
                 "--max-filesize",
                 "262144",
                 "--max-time",
@@ -1912,15 +1916,17 @@ pub async fn network_geo_info(window: WebviewWindow) -> Result<Value, String> {
 
             let mut cfg = String::new();
             if let Some((proto, server, port, user, pass)) = &active_proxy {
-                let curl_proto = if proto == "socks5" { "socks5h" } else { proto.as_str() };
-                cfg.push_str(&format!("proxy = \"{}://{}:{}\"\n", curl_proto, escape_curl_val(server), port));
-                if user.is_some() || pass.is_some() {
-                    let creds = format!(
-                        "{}:{}",
-                        user.as_deref().unwrap_or(""),
-                        pass.as_deref().unwrap_or("")
-                    );
-                    cfg.push_str(&format!("proxy-user = \"{}\"\n", escape_curl_val(&creds)));
+                if security::is_valid_proxy_host(server) {
+                    let curl_proto = if proto == "socks5" { "socks5h" } else { proto.as_str() };
+                    cfg.push_str(&format!("proxy = \"{}://{}:{}\"\n", curl_proto, escape_curl_val(server), port));
+                    if user.is_some() || pass.is_some() {
+                        let creds = format!(
+                            "{}:{}",
+                            user.as_deref().unwrap_or(""),
+                            pass.as_deref().unwrap_or("")
+                        );
+                        cfg.push_str(&format!("proxy-user = \"{}\"\n", escape_curl_val(&creds)));
+                    }
                 }
             }
             cfg.push_str(&format!("url = \"{}\"\n", escape_curl_val(endpoint)));

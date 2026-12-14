@@ -386,12 +386,16 @@ use base64::Engine;
         f.read_exact(buf).map_err(|e| e.to_string())
     }
 
-    fn keyfile_path() -> PathBuf {
+    fn keyfile_path() -> Option<PathBuf> {
         let base = std::env::var_os("XDG_DATA_HOME")
+            .filter(|v| !v.is_empty())
             .map(PathBuf::from)
-            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local").join("share")))
-            .unwrap_or_else(std::env::temp_dir);
-        base.join("org.ethernet.desktop").join(".master.key")
+            .or_else(|| {
+                std::env::var_os("HOME")
+                    .filter(|v| !v.is_empty())
+                    .map(|h| PathBuf::from(h).join(".local").join("share"))
+            })?;
+        Some(base.join("org.ethernet.desktop").join(".master.key"))
     }
 
     fn try_secret_tool_lookup() -> Option<[u8; 32]> {
@@ -450,16 +454,19 @@ use base64::Engine;
             return Ok(k);
         }
 
-        let path = keyfile_path();
-        if path.exists() {
-            if let Ok(raw) = fs::read_to_string(&path) {
-                if let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(raw.trim()) {
-                    if bytes.len() == 32 {
-                        let mut k = [0u8; 32];
-                        k.copy_from_slice(&bytes);
-                        let _ = try_secret_tool_store(&k);
-                        *guard = Some(k);
-                        return Ok(k);
+        if let Some(path) = keyfile_path() {
+            if path.exists() {
+                if let Ok(raw) = fs::read_to_string(&path) {
+                    if let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(raw.trim()) {
+                        if bytes.len() == 32 {
+                            let mut k = [0u8; 32];
+                            k.copy_from_slice(&bytes);
+                            if try_secret_tool_store(&k) {
+                                let _ = fs::remove_file(&path);
+                            }
+                            *guard = Some(k);
+                            return Ok(k);
+                        }
                     }
                 }
             }
@@ -467,15 +474,17 @@ use base64::Engine;
 
         let mut k = [0u8; 32];
         random_bytes(&mut k)?;
-        let _ = try_secret_tool_store(&k);
-
-        if let Some(parent) = path.parent() {
-            let _ = fs::create_dir_all(parent);
-            let _ = fs::set_permissions(parent, fs::Permissions::from_mode(0o700));
-        }
-        let b64 = base64::engine::general_purpose::STANDARD.encode(k);
-        if let Ok(mut f) = OpenOptions::new().create(true).write(true).truncate(true).mode(0o600).open(&path) {
-            let _ = f.write_all(b64.as_bytes());
+        if !try_secret_tool_store(&k) {
+            if let Some(path) = keyfile_path() {
+                if let Some(parent) = path.parent() {
+                    let _ = fs::create_dir_all(parent);
+                    let _ = fs::set_permissions(parent, fs::Permissions::from_mode(0o700));
+                }
+                let b64 = base64::engine::general_purpose::STANDARD.encode(k);
+                if let Ok(mut f) = OpenOptions::new().create(true).write(true).truncate(true).mode(0o600).open(&path) {
+                    let _ = f.write_all(b64.as_bytes());
+                }
+            }
         }
 
         *guard = Some(k);
