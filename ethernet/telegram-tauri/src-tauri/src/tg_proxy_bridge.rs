@@ -1894,14 +1894,58 @@ async fn bridge_tg_ws_bypass_session(
     let edge_ip: IpAddr = edge_ip_str.parse().map_err(|_| "Invalid Edge IP".to_string())?;
     let edge_addr = SocketAddr::new(edge_ip, 443);
 
-    let ws_remote = match connect_verified_wss(edge_addr, &host, &wss_url, &headers).await {
-        Ok(ws) => ws,
-        Err(first_err) => {
+    const BACKUP_EDGE_IPS: &[&str] = &[
+        "149.154.167.220",
+        "149.154.167.222",
+        "149.154.175.50",
+        "149.154.167.51",
+    ];
+    let zws_host = format!("zws{}{}.web.telegram.org", params.dc_id, media_suffix);
+    let zws_url = format!("wss://{}{}", zws_host, path);
+
+    let mut targets: Vec<(SocketAddr, String, String)> = Vec::new();
+    targets.push((edge_addr, host.clone(), wss_url.clone()));
+    targets.push((edge_addr, zws_host, zws_url));
+    for backup_ip in BACKUP_EDGE_IPS {
+        if *backup_ip == edge_ip_str {
+            continue;
+        }
+        if let Ok(ip) = backup_ip.parse::<IpAddr>() {
+            targets.push((SocketAddr::new(ip, 443), host.clone(), wss_url.clone()));
+        }
+    }
+
+    let mut ws_remote_opt = None;
+    let mut last_err = String::new();
+    for (addr, sni_host, url) in &targets {
+        match connect_verified_wss(*addr, sni_host, url, &headers).await {
+            Ok(ws) => {
+                ws_remote_opt = Some(ws);
+                break;
+            }
+            Err(err) => {
+                last_err = err;
+            }
+        }
+    }
+
+    let ws_remote = match ws_remote_opt {
+        Some(ws) => ws,
+        None => {
             let forbidden = current_forbidden_ports();
-            let dns_addr = resolve_safe_upstream("webproxy", &host, 443, &forbidden)
-                .await
-                .map_err(|_| first_err)?;
-            connect_verified_wss(dns_addr, &host, &wss_url, &headers).await?
+            match resolve_safe_upstream("webproxy", &host, 443, &forbidden).await {
+                Ok(dns_addr) => match connect_verified_wss(dns_addr, &host, &wss_url, &headers).await {
+                    Ok(ws) => ws,
+                    Err(err) => {
+                        eprintln!("[ethernet][tg_bridge] ws bypass failed for dc{}: {}", params.dc_id, err);
+                        return Err(err);
+                    }
+                },
+                Err(_) => {
+                    eprintln!("[ethernet][tg_bridge] ws bypass failed for dc{}: {}", params.dc_id, last_err);
+                    return Err(last_err);
+                }
+            }
         }
     };
 

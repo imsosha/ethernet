@@ -355,7 +355,7 @@ pub(crate) fn is_peer_in_own_process_tree(peer_port: u16, relay_port: u16) -> bo
         }
     }
 
-    for pid in allowed_pids {
+    let pid_owns_socket = |pid: u32| -> bool {
         let fd_dir = format!("/proc/{}/fd", pid);
         if let Ok(fds) = std::fs::read_dir(fd_dir) {
             for fd in fds.flatten() {
@@ -366,8 +366,55 @@ pub(crate) fn is_peer_in_own_process_tree(peer_port: u16, relay_port: u16) -> bo
                 }
             }
         }
+        false
+    };
+
+    for pid in &allowed_pids {
+        if pid_owns_socket(*pid) {
+            return true;
+        }
     }
 
+    // Fallback: WebKitGTK WebKitNetworkProcess/WebKitWebProcess can be reparented under systemd/bwrap;
+    // allow same-UID WebKit/ethernet processes holding the socket inode.
+    if let Ok(entries) = std::fs::read_dir("/proc") {
+        for entry in entries.flatten() {
+            let Ok(pid) = entry.file_name().to_string_lossy().parse::<u32>() else {
+                continue;
+            };
+            if allowed_pids.contains(&pid) {
+                continue;
+            }
+            let Ok(st) = std::fs::read_to_string(entry.path().join("status")) else {
+                continue;
+            };
+            let proc_uid = st.lines().find_map(|line| {
+                line.strip_prefix("Uid:")
+                    .and_then(|rest| rest.split_whitespace().next())
+                    .and_then(|s| s.parse::<u32>().ok())
+            });
+            if proc_uid != Some(my_uid) {
+                continue;
+            }
+            let Ok(comm) = std::fs::read_to_string(entry.path().join("comm")) else {
+                continue;
+            };
+            let comm_trim = comm.trim();
+            if comm_trim.starts_with("WebKitNetwork")
+                || comm_trim.starts_with("WebKitWeb")
+                || comm_trim.starts_with("ethernet")
+            {
+                if pid_owns_socket(pid) {
+                    return true;
+                }
+            }
+        }
+    }
+
+    eprintln!(
+        "[ethernet][relay] rejected peer_port={} relay_port={}",
+        peer_port, relay_port
+    );
     false
 }
 

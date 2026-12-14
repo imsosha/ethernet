@@ -38,7 +38,11 @@ async function fetchBridgeConfig(forceRefresh = false): Promise<TgBridgeConfig |
   }
 
   try {
-    const resp = await fetch('/ethernet/tg-bridge.json', { cache: 'no-store' });
+    const ethBasePrefix = (
+      typeof self !== 'undefined'
+      && self.location?.pathname?.match(/^(\/__eth\/[0-9a-f]{64})(?:\/|$)/i)?.[1]
+    ) || '';
+    const resp = await fetch(`${ethBasePrefix}/ethernet/tg-bridge.json`, { cache: 'no-store' });
     if (!resp.ok) {
       cachedBridgeConfig = { value: undefined, expiresAt: now + BRIDGE_CACHE_TTL_MS };
       return undefined;

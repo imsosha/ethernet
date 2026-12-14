@@ -2183,6 +2183,73 @@ pub fn trim_memory(window: WebviewWindow) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(target_os = "linux")]
+fn read_pid_rss_mb(pid: u32) -> f64 {
+    let Ok(status) = std::fs::read_to_string(format!("/proc/{}/status", pid)) else {
+        return 0.0;
+    };
+    status
+        .lines()
+        .find_map(|line| {
+            line.strip_prefix("VmRSS:")
+                .and_then(|rest| rest.split_whitespace().next())
+                .and_then(|s| s.parse::<f64>().ok())
+        })
+        .map(|kb| kb / 1024.0)
+        .unwrap_or(0.0)
+}
+
+#[cfg(target_os = "linux")]
+fn get_linux_tree_memory_mb() -> (f64, f64, u32) {
+    let my_pid = std::process::id();
+    let mut tree = std::collections::HashSet::new();
+    tree.insert(my_pid);
+
+    if let Ok(entries) = std::fs::read_dir("/proc") {
+        let mut children_map: std::collections::HashMap<u32, Vec<u32>> = std::collections::HashMap::new();
+        for entry in entries.flatten() {
+            let Ok(pid) = entry.file_name().to_string_lossy().parse::<u32>() else {
+                continue;
+            };
+            if let Ok(stat) = std::fs::read_to_string(entry.path().join("stat")) {
+                if let Some(rparen) = stat.rfind(')') {
+                    let after = stat[rparen + 1..].trim_start();
+                    let mut parts = after.split_whitespace();
+                    let _state = parts.next();
+                    if let Some(ppid) = parts.next().and_then(|s| s.parse::<u32>().ok()) {
+                        children_map.entry(ppid).or_default().push(pid);
+                    }
+                }
+            }
+        }
+        let mut stack = vec![my_pid];
+        while let Some(curr) = stack.pop() {
+            if let Some(kids) = children_map.get(&curr) {
+                for &kid in kids {
+                    if tree.insert(kid) {
+                        stack.push(kid);
+                    }
+                }
+            }
+        }
+    }
+
+    let host_mb = read_pid_rss_mb(my_pid);
+    let mut total_mb = 0.0;
+    let mut count = 0u32;
+    for pid in tree {
+        let rss = read_pid_rss_mb(pid);
+        if rss > 0.0 {
+            total_mb += rss;
+            count += 1;
+        }
+    }
+    if count == 0 {
+        count = 1;
+    }
+    (host_mb, total_mb, count)
+}
+
 #[tauri::command]
 pub fn get_process_memory_stats(window: WebviewWindow) -> Result<Value, String> {
     require_main_window(&window)?;
@@ -2195,7 +2262,16 @@ pub fn get_process_memory_stats(window: WebviewWindow) -> Result<Value, String> 
             "processCount": count
         }))
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "linux")]
+    {
+        let (host_mb, total_mb, count) = get_linux_tree_memory_mb();
+        Ok(serde_json::json!({
+            "hostMb": (host_mb * 10.0).round() / 10.0,
+            "totalMb": (total_mb * 10.0).round() / 10.0,
+            "processCount": count
+        }))
+    }
+    #[cfg(all(not(target_os = "windows"), not(target_os = "linux")))]
     {
         Ok(serde_json::json!({
             "hostMb": 0.0,
@@ -2362,5 +2438,14 @@ mod tests {
         assert!(prepare_save_file_params("payload.exe", "exe", 16).is_err());
         assert!(prepare_save_file_params("run.bat", "bat", 16).is_err());
         assert!(prepare_save_file_params("theme.css", "css", MAX_TEXT_FILE_BYTES + 1).is_err());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_memory_stats_reads_self_rss() {
+        let (host_mb, total_mb, count) = get_linux_tree_memory_mb();
+        assert!(host_mb > 0.0, "expected positive host RSS MB, got {}", host_mb);
+        assert!(total_mb >= host_mb, "expected total_mb {} >= host_mb {}", total_mb, host_mb);
+        assert!(count >= 1, "expected count >= 1, got {}", count);
     }
 }
