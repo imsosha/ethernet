@@ -172,9 +172,23 @@ pub fn is_valid_proxy_host(host: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':' | '[' | ']'))
 }
 
-/// Validates whether a WebView2 download URL is permitted.
-/// Allows `blob:` and external `http:`/`https:`, while restricting `app.localhost`
-/// strictly to Service Worker `/download/` progressive streams.
+fn is_progressive_download_path(path: &str) -> bool {
+    if path.starts_with("/download/") {
+        return true;
+    }
+    if let Some(rest) = path.strip_prefix("/__eth/") {
+        if let Some((tok, tail)) = rest.split_once('/') {
+            return tok.len() == 64
+                && tok.bytes().all(|b| b.is_ascii_hexdigit())
+                && tail.starts_with("download/");
+        }
+    }
+    false
+}
+
+/// Validates whether a WebView download URL is permitted.
+/// Allows `blob:` and external `http:`/`https:`, while restricting `app.localhost` and `127.0.0.1`
+/// strictly to progressive `/download/` endpoints and blocking all other loopback/local hosts.
 pub fn is_allowed_download_url(url: &tauri::Url) -> bool {
     let scheme = url.scheme();
     if scheme.eq_ignore_ascii_case("blob") {
@@ -187,10 +201,21 @@ pub fn is_allowed_download_url(url: &tauri::Url) -> bool {
         if host.is_empty() {
             return false;
         }
-        if host.eq_ignore_ascii_case("app.localhost")
-            || host.to_ascii_lowercase().ends_with(".app.localhost")
-        {
+        let lower = host.to_ascii_lowercase();
+        if lower == "app.localhost" || lower.ends_with(".app.localhost") {
             return url.path().starts_with("/download/");
+        }
+        if lower == "127.0.0.1" {
+            return is_progressive_download_path(url.path());
+        }
+        if lower == "localhost"
+            || lower.ends_with(".localhost")
+            || lower == "0.0.0.0"
+            || lower == "[::1]"
+            || lower == "[::]"
+            || lower.starts_with("127.")
+        {
+            return false;
         }
         return true;
     }
@@ -269,6 +294,18 @@ pub fn is_dangerous_download_ext(ext: &str) -> bool {
             | "msix"
             | "appx"
             | "appimage"
+            | "desktop"
+            | "search-ms"
+            | "run"
+            | "zsh"
+            | "fish"
+            | "csh"
+            | "ksh"
+            | "deb"
+            | "rpm"
+            | "flatpakref"
+            | "elf"
+            | "so"
     )
 }
 
@@ -776,16 +813,24 @@ mod tests {
     fn download_url_allowlist_restricts_app_localhost_and_unsafe_schemes() {
         let blob_url: tauri::Url = "blob:http://app.localhost/1234-5678".parse().unwrap();
         let sw_dl: tauri::Url = "http://app.localhost/download/file-99".parse().unwrap();
+        let linux_dl: tauri::Url = "http://127.0.0.1:17489/download/file-99".parse().unwrap();
+        let linux_tok_dl: tauri::Url = format!("http://127.0.0.1:17489/__eth/{}/download/file-99", "a".repeat(64)).parse().unwrap();
         let ext_https: tauri::Url = "https://cdn.example.org/archive.zip".parse().unwrap();
         let app_internal: tauri::Url = "http://app.localhost/ethernet/loader.js".parse().unwrap();
+        let loopback_cfg: tauri::Url = "http://127.0.0.1:17489/ethernet/config.json".parse().unwrap();
+        let localhost_secret: tauri::Url = "http://localhost:8080/secret".parse().unwrap();
         let app_scheme: tauri::Url = "app://localhost/index.html".parse().unwrap();
         let file_url: tauri::Url = "file:///C:/Windows/System32/cmd.exe".parse().unwrap();
         let data_url: tauri::Url = "data:text/html,<script>alert(1)</script>".parse().unwrap();
 
         assert!(is_allowed_download_url(&blob_url));
         assert!(is_allowed_download_url(&sw_dl));
+        assert!(is_allowed_download_url(&linux_dl));
+        assert!(is_allowed_download_url(&linux_tok_dl));
         assert!(is_allowed_download_url(&ext_https));
         assert!(!is_allowed_download_url(&app_internal));
+        assert!(!is_allowed_download_url(&loopback_cfg));
+        assert!(!is_allowed_download_url(&localhost_secret));
         assert!(!is_allowed_download_url(&app_scheme));
         assert!(!is_allowed_download_url(&file_url));
         assert!(!is_allowed_download_url(&data_url));
@@ -799,6 +844,8 @@ mod tests {
         );
         assert_eq!(sanitize_download_filename("payload.PS1"), "payload.PS1.unsafe");
         assert_eq!(sanitize_download_filename("shortcut.lnk"), "shortcut.lnk.unsafe");
+        assert_eq!(sanitize_download_filename("launcher.desktop"), "launcher.desktop.unsafe");
+        assert_eq!(sanitize_download_filename("remote.search-ms"), "remote.search-ms.unsafe");
         assert_eq!(sanitize_download_filename("photo.png"), "photo.png");
         assert_eq!(sanitize_download_filename("theme.eth"), "theme.eth");
         assert_eq!(sanitize_download_filename("archive.zip"), "archive.zip");
