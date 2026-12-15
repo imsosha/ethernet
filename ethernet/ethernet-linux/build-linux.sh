@@ -57,7 +57,35 @@ EOF
 cat > "$STAGE/release-manifest.json" <<EOF
 { "format": "ethernet-release-v1", "version": "$VERSION", "platform": "linux-x64" }
 EOF
-chmod +x "$STAGE/ethernet" "$STAGE/start.sh"
+cat > "$STAGE/install-desktop.sh" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+APP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+ICON_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/128x128/apps"
+mkdir -p "$APP_DIR" "$ICON_DIR"
+cp -f "$DIR/ethernet.png" "$ICON_DIR/ethernet.png"
+cat > "$APP_DIR/ethernet.desktop" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=Ethernet
+Comment=Ethernet Telegram Desktop
+Path=$DIR
+Exec="$DIR/start.sh" %u
+Icon=$ICON_DIR/ethernet.png
+Terminal=false
+StartupNotify=true
+Categories=Network;InstantMessaging;
+DESKTOP
+chmod +x "$APP_DIR/ethernet.desktop"
+if [ -d "$HOME/Desktop" ]; then
+  cp -f "$APP_DIR/ethernet.desktop" "$HOME/Desktop/Ethernet.desktop"
+  chmod +x "$HOME/Desktop/Ethernet.desktop"
+fi
+command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$APP_DIR" || true
+echo "Installed Ethernet launcher to $APP_DIR/ethernet.desktop"
+EOF
+chmod +x "$STAGE/ethernet" "$STAGE/start.sh" "$STAGE/Ethernet.desktop" "$STAGE/install-desktop.sh"
 tar -C "$(dirname "$STAGE")" -czf "$OUT/ethernet-v$VERSION-linux-x64.tar.gz" "$(basename "$STAGE")"
 
 echo "[3/3] Checksums"

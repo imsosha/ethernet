@@ -31,13 +31,15 @@ const asCacheApiType = {
 const PROGRESSIVE_URL_PREFIX = './progressive/';
 const DOWNLOAD_URL_PREFIX = './download/';
 const MAX_MEDIA_RETRIES = 5;
-const MAX_MEMORY_CACHE_ENTRIES = 160;
-const PURGE_TARGET_CACHE_ENTRIES = 45;
+const MAX_MEMORY_CACHE_ENTRIES = 600;
+const PURGE_TARGET_CACHE_ENTRIES = 256;
 const MAX_MEMORY_CACHE_BYTES = 48 * 1024 * 1024;
 const PURGE_TARGET_CACHE_BYTES = 16 * 1024 * 1024;
 const MAX_INACTIVE_SINGLE_BLOB_BYTES = 8 * 1024 * 1024;
+const RECENT_CACHE_GRACE_MS = 15_000;
 const memoryCache = new Map<string, ApiPreparedMedia>();
 const memoryCacheBytes = new Map<string, number>();
+const memoryCacheTouchedAt = new Map<string, number>();
 let totalMemoryCacheBytes = 0;
 const fetchPromises = new Map<string, Promise<ApiPreparedMedia | undefined>>();
 const progressCallbacks = new Map<string, Map<string, ApiOnProgress>>();
@@ -74,6 +76,7 @@ function deleteMemoryCacheEntry(key: string, shouldRevoke = true) {
     revokeMediaValue(existing);
   }
   memoryCache.delete(key);
+  memoryCacheTouchedAt.delete(key);
   const trackedBytes = memoryCacheBytes.get(key) || 0;
   if (trackedBytes > 0) {
     totalMemoryCacheBytes = Math.max(0, totalMemoryCacheBytes - trackedBytes);
@@ -86,8 +89,10 @@ function evictMemoryCacheTo(targetEntries: number, targetBytes: number, evictLar
     return;
   }
   const activeUrls = getActiveBlobUrls();
+  const now = Date.now();
   for (const [key, value] of Array.from(memoryCache.entries())) {
     if (typeof value === 'string' && activeUrls.has(value)) continue;
+    if (now - (memoryCacheTouchedAt.get(key) || 0) < RECENT_CACHE_GRACE_MS) continue;
     const entryBytes = memoryCacheBytes.get(key) || 0;
     const overLimit = memoryCache.size > targetEntries || totalMemoryCacheBytes > targetBytes;
     const isLargeInactive = evictLargeInactive && entryBytes > MAX_INACTIVE_SINGLE_BLOB_BYTES;
@@ -105,6 +110,7 @@ function setMemoryCache(url: string, value: ApiPreparedMedia, byteSize = 0) {
     deleteMemoryCacheEntry(url, oldVal !== value);
   }
   memoryCache.set(url, value);
+  memoryCacheTouchedAt.set(url, Date.now());
   if (byteSize > 0) {
     memoryCacheBytes.set(url, byteSize);
     totalMemoryCacheBytes += byteSize;
@@ -209,6 +215,7 @@ export function getFromMemory(url: string) {
   if (cached !== undefined) {
     memoryCache.delete(url);
     memoryCache.set(url, cached);
+    memoryCacheTouchedAt.set(url, Date.now());
   }
   return cached as ApiPreparedMedia;
 }

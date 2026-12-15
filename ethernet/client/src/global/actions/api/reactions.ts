@@ -68,8 +68,11 @@ addActionHandler('loadAvailableReactions', async (global): Promise<void> => {
     return;
   }
 
-  // Preload animations
+  // Preload static icons first, then animations
   result.forEach((availableReaction) => {
+    if (availableReaction.staticIcon) {
+      mediaLoader.fetch(`document${availableReaction.staticIcon.id}`, ApiMediaFormat.BlobUrl);
+    }
     if (availableReaction.aroundAnimation) {
       mediaLoader.fetch(`sticker${availableReaction.aroundAnimation.id}`, ApiMediaFormat.BlobUrl);
     }
