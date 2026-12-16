@@ -17,16 +17,14 @@ export NO_STRIP=1
 [ -f "$ROOT/client/dist/index.html" ] || { echo "client/dist is missing - build the frontend first"; exit 1; }
 mkdir -p "$OUT"
 
-echo "[1/3] Building release binary + AppImage + deb"
-( cd "$HERE/src-tauri" && cargo tauri build --bundles appimage,deb )
+echo "[1/3] Building release binary + deb"
+( cd "$HERE/src-tauri" && cargo tauri build --bundles deb )
 
 BUNDLE="$TARGET_DIR/release/bundle"
-APPIMAGE="$(find "$BUNDLE/appimage" -maxdepth 1 -name '*.AppImage' | head -n1)"
 DEB="$(find "$BUNDLE/deb" -maxdepth 1 -name '*.deb' | head -n1 || true)"
-[ -n "$APPIMAGE" ] && cp -f "$APPIMAGE" "$OUT/Ethernet-Linux-x64.AppImage" && chmod +x "$OUT/Ethernet-Linux-x64.AppImage"
 [ -n "${DEB:-}" ] && cp -f "$DEB" "$OUT/Ethernet-Linux-x64.deb"
 
-echo "[2/3] Packing portable tar.gz"
+echo "[2/3] Packing portable tar.gz + thin AppImage"
 STAGE="$(mktemp -d)/ethernet-v$VERSION-linux-x64"
 mkdir -p "$STAGE/client/electron" "$STAGE/themes" "$STAGE/plugins" "$STAGE/wallpapers"
 cp "$TARGET_DIR/release/ethernet" "$STAGE/ethernet"
@@ -87,6 +85,43 @@ echo "Installed Ethernet launcher to $APP_DIR/ethernet.desktop"
 EOF
 chmod +x "$STAGE/ethernet" "$STAGE/start.sh" "$STAGE/Ethernet.desktop" "$STAGE/install-desktop.sh"
 tar -C "$(dirname "$STAGE")" -czf "$OUT/ethernet-v$VERSION-linux-x64.tar.gz" "$(basename "$STAGE")"
+
+APPDIR="$(mktemp -d)/Ethernet.AppDir"
+mkdir -p "$APPDIR/usr/bin" "$APPDIR/usr/lib/ethernet/client/electron" "$APPDIR/usr/lib/ethernet/themes"
+cp "$STAGE/ethernet" "$APPDIR/usr/bin/ethernet"
+cp -r "$STAGE/client/dist" "$APPDIR/usr/lib/ethernet/client/dist"
+cp -f "$STAGE"/client/electron/* "$APPDIR/usr/lib/ethernet/client/electron/"
+cp -f "$STAGE"/themes/*.css "$APPDIR/usr/lib/ethernet/themes/" 2>/dev/null || true
+cp "$STAGE/ethernet-settings.json" "$APPDIR/usr/lib/ethernet/ethernet-settings.json"
+[ -f "$STAGE/ethernet.ico" ] && cp "$STAGE/ethernet.ico" "$APPDIR/usr/lib/ethernet/ethernet.ico"
+cp "$STAGE/ethernet.png" "$APPDIR/usr/lib/ethernet/ethernet.png"
+cp "$STAGE/ethernet.png" "$APPDIR/ethernet.png"
+cp "$STAGE/ethernet.png" "$APPDIR/.DirIcon"
+cat > "$APPDIR/Ethernet.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Ethernet
+Comment=Ethernet Telegram Desktop
+Exec=ethernet
+Icon=ethernet
+Terminal=false
+Categories=Network;InstantMessaging;
+EOF
+cat > "$APPDIR/AppRun" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+HERE="$(dirname "$(readlink -f "$0")")"
+export WEBKIT_DISABLE_DMABUF_RENDERER="${WEBKIT_DISABLE_DMABUF_RENDERER:-1}"
+exec "$HERE/usr/bin/ethernet" "$@"
+EOF
+chmod +x "$APPDIR/usr/bin/ethernet" "$APPDIR/AppRun" "$APPDIR/Ethernet.desktop"
+APPIMAGETOOL="/tmp/appimagetool-x86_64.AppImage"
+if [ ! -x "$APPIMAGETOOL" ]; then
+  curl -fsSL "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage" -o "$APPIMAGETOOL"
+  chmod +x "$APPIMAGETOOL"
+fi
+ARCH=x86_64 "$APPIMAGETOOL" --appimage-extract-and-run "$APPDIR" "$OUT/Ethernet-Linux-x64.AppImage"
+chmod +x "$OUT/Ethernet-Linux-x64.AppImage"
 
 echo "[3/3] Checksums"
 ( cd "$OUT" && : > checksums-linux.sha256 && for f in Ethernet-Linux-x64.AppImage Ethernet-Linux-x64.deb ethernet-v$VERSION-linux-x64.tar.gz; do
